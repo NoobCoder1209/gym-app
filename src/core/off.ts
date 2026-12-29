@@ -40,15 +40,20 @@ function str(v: unknown): string | undefined {
 
 const round1 = (n: number) => Math.round(n * 10) / 10
 
+const CYRILLIC = /[\u0400-\u04FF]/
+
 function names(p: Obj): { name: string; nameOriginal?: string } {
   const bg = str(p.product_name_bg)
   // English name when there is one. Translating Bulgarian-only names is Plan 4.
   const name = str(p.product_name_en) ?? str(p.product_name) ?? bg ?? ''
-  return bg ? { name, nameOriginal: bg } : { name }
+  // Many Bulgarian products carry the Cyrillic name only in product_name.
+  const original = bg ?? (CYRILLIC.test(name) ? name : undefined)
+  return original ? { name, nameOriginal: original } : { name }
 }
 
 // A volume unit at the end of the quantity, after a digit or space: "330 ml", "0,5 л", "1L".
-const VOLUME = /(?:\d|\s)(?:ml|cl|dl|l|мл|л)\.?\s*$/i
+// An optional EU estimate mark may follow: "500 ml ℮", "330 ml e".
+const VOLUME = /(?:\d|\s)(?:ml|cl|dl|l|мл|л)\.?(?:\s*(?:℮|e))?\s*$/i
 
 function perUnit(p: Obj): 'g' | 'ml' {
   const unit = str(p.product_quantity_unit)?.toLowerCase()

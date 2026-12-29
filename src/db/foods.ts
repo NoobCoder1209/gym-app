@@ -10,7 +10,9 @@ const live = (f: Food) => f.deletedAt === undefined
 export const foodsRepo = {
   async put(input: FoodInput): Promise<Food> {
     const food: Food = { ...input, id: input.id ?? newId(), updatedAt: Date.now() }
-    if (food.barcode !== undefined) food.barcode = normalizeBarcode(food.barcode)
+    const code = input.barcode?.trim()
+    if (code) food.barcode = normalizeBarcode(code)
+    else delete food.barcode
     await db.foods.put(food)
     return food
   },
@@ -22,6 +24,7 @@ export const foodsRepo = {
 
   /** Looks up by the normalised code, so UPC-A and its EAN-13 form match. */
   async byBarcode(code: string): Promise<Food | undefined> {
+    if (!code.trim()) return undefined
     const matches = await db.foods.where('barcode').equals(normalizeBarcode(code)).toArray()
     return matches.find(live)
   },
@@ -36,6 +39,12 @@ export const foodsRepo = {
         f.name.toLocaleLowerCase().includes(needle) ||
         (f.nameOriginal?.toLocaleLowerCase().includes(needle) ?? false),
     )
+  },
+
+  /** Soft delete: kept for sync and history, hidden from lists. */
+  async remove(id: string): Promise<void> {
+    const now = Date.now()
+    await db.foods.update(id, { deletedAt: now, updatedAt: now })
   },
 
   async all(): Promise<Food[]> {

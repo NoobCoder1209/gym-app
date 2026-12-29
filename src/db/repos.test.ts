@@ -62,9 +62,17 @@ describe('foodsRepo', () => {
     expect(await foodsRepo.byBarcode('0000000000000')).toBeUndefined()
   })
 
+  it('does not store or match an empty barcode', async () => {
+    const manual = await foodsRepo.put({ ...yogurt, barcode: '  ' })
+    expect(manual.barcode).toBeUndefined()
+    expect(await foodsRepo.byBarcode('')).toBeUndefined()
+    expect(await foodsRepo.byBarcode('   ')).toBeUndefined()
+  })
+
   it('excludes soft-deleted foods from all, search and byBarcode', async () => {
     const saved = await foodsRepo.put(yogurt)
-    await foodsRepo.put({ ...saved, deletedAt: 1 })
+    await foodsRepo.remove(saved.id)
+    expect((await foodsRepo.get(saved.id))?.deletedAt).toEqual(expect.any(Number))
     expect(await foodsRepo.all()).toEqual([])
     expect(await foodsRepo.search('yog')).toEqual([])
     expect(await foodsRepo.byBarcode('3800000000017')).toBeUndefined()

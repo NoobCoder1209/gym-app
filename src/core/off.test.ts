@@ -91,6 +91,39 @@ describe('mapOffProduct', () => {
   })
 })
 
+describe('mapOffProduct edge cases', () => {
+  const macros = { proteins_100g: 0, carbohydrates_100g: 0, fat_100g: 0, fiber_100g: 0 }
+
+  it('keeps a Cyrillic product_name as nameOriginal when there is no _bg field', () => {
+    const d = mapOffProduct('1', { product_name: 'Бисквити', nutriments: { 'energy-kcal_100g': 450, ...macros } })
+    expect(d?.nameOriginal).toBe('Бисквити')
+  })
+
+  it('treats empty nutriments as zeros and incomplete', () => {
+    const d = mapOffProduct('1', { product_name: 'X', nutriments: {} })
+    expect(d?.per100).toEqual({ kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0 })
+    expect(d?.incomplete).toBe(true)
+  })
+
+  it('keeps a 0 kcal drink with all macros complete', () => {
+    const d = mapOffProduct('1', { product_name: 'Cola Zero', nutriments: { 'energy-kcal_100g': 0, ...macros } })
+    expect(d?.per100.kcal).toBe(0)
+    expect(d?.incomplete).toBeFalsy()
+  })
+
+  it('parses decimal-comma strings and rejects negatives', () => {
+    const d = mapOffProduct('1', { product_name: 'X', nutriments: { 'energy-kcal_100g': '120', proteins_100g: '2,5', carbohydrates_100g: -3, fat_100g: 1, fiber_100g: 0 } })
+    expect(d?.per100.protein).toBe(2.5)
+    expect(d?.per100.carbs).toBe(0)
+    expect(d?.incomplete).toBe(true)
+  })
+
+  it('detects volume with the EU estimate mark', () => {
+    expect(mapOffProduct('1', { product_name: 'X', quantity: '500 ml ℮', nutriments: {} })?.per).toBe('ml')
+    expect(mapOffProduct('1', { product_name: 'X', quantity: '330 ml e', nutriments: {} })?.per).toBe('ml')
+  })
+})
+
 describe('lookupBarcode', () => {
   it('returns found with a mapped draft and requests the normalised code', async () => {
     const fetchFn = respond(full)
