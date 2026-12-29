@@ -1,0 +1,196 @@
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Rajdhani:wght@500;600;700&family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  .phones{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;margin-top:18px}
+  .pick{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:18px;border:2px solid transparent;transition:border-color .2s}
+  .pick.selected{border-color:#6366f1}
+  .pick h3{margin:4px 0 0}
+  .pick p{margin:0;max-width:300px;font-size:13px;opacity:.8;text-align:center}
+  .pick .from{font-size:11px;opacity:.6;max-width:300px;text-align:center}
+  .phone{width:300px;height:610px;border-radius:38px;overflow:hidden;position:relative;box-shadow:0 20px 50px rgba(0,0,0,.35);border:8px solid #111}
+
+  /* D — Pro gym app (Hevy/Strong style) */
+  .d{background:#121417;color:#e8eaed;font-family:Inter,sans-serif;padding:20px 16px;font-size:13px}
+  .d .h{display:flex;justify-content:space-between;align-items:baseline}
+  .d .h b{font-size:22px;font-weight:800}
+  .d .h span{color:#8a9099;font-size:12px}
+  .d .card{background:#1b1e23;border-radius:14px;padding:12px;margin-top:12px}
+  .d .lbl{font-size:11px;color:#8a9099;text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+  .d .kc{display:flex;align-items:baseline;gap:6px;margin-top:4px}
+  .d .kc b{font-size:28px;font-weight:800}
+  .d .kc span{color:#8a9099}
+  .d .pb{height:8px;border-radius:4px;background:#2a2e35;margin-top:8px;overflow:hidden}
+  .d .pb i{display:block;height:100%;background:#3b82f6;width:59%}
+  .d .mm{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+  .d .mm div{font-size:11px;color:#8a9099}
+  .d .mm b{display:block;color:#e8eaed;font-size:14px}
+  .d .mm .t{height:4px;border-radius:2px;background:#2a2e35;margin-top:4px;overflow:hidden}
+  .d .mm .t i{display:block;height:100%}
+  .d table{width:100%;border-collapse:collapse;margin-top:6px}
+  .d td{padding:6px 2px;border-top:1px solid #262a30}
+  .d td.n{text-align:right;color:#8a9099}
+  .d .ok{color:#22c55e;font-weight:700}
+  .d .ex{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid #262a30}
+  .d .ex span:last-child{color:#8a9099}
+  .d .prev{font-size:11px;color:#3b82f6}
+  .d .start{margin-top:12px;background:#3b82f6;color:#fff;text-align:center;padding:12px;border-radius:12px;font-weight:700}
+
+  /* E — Body map (Fitbod style) */
+  .e{background:linear-gradient(180deg,#1a1033,#0c0a1a);color:#f1edff;font-family:Inter,sans-serif;padding:20px 16px;font-size:13px}
+  .e .h{display:flex;justify-content:space-between;align-items:center}
+  .e .h b{font-size:18px;font-weight:800}
+  .e .chip{background:#2a1f4d;padding:4px 10px;border-radius:20px;font-size:11px;color:#c4b5fd}
+  .e .body{display:flex;justify-content:center;gap:6px;margin:10px 0 4px}
+  .e .rec{display:flex;justify-content:center;gap:12px;font-size:10px;color:#a79bd0}
+  .e .rec i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}
+  .e .fuel{margin-top:12px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:12px}
+  .e .fuel .top{display:flex;justify-content:space-between}
+  .e .fuel .top b{font-size:20px}
+  .e .seg{display:flex;gap:3px;margin-top:8px}
+  .e .seg i{flex:1;height:10px;border-radius:3px;background:#2d2550}
+  .e .seg i.on{background:linear-gradient(90deg,#8b5cf6,#ec4899)}
+  .e .mr{display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:#a79bd0}
+  .e .mr b{color:#f1edff}
+  .e .next{margin-top:10px;display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.06);border-radius:14px;padding:10px}
+  .e .next .ic{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#8b5cf6,#ec4899);flex:none}
+  .e .next small{display:block;color:#a79bd0;font-size:11px}
+  .e .go{margin-top:10px;text-align:center;padding:12px;border-radius:14px;background:linear-gradient(90deg,#8b5cf6,#ec4899);font-weight:800}
+
+  /* F — Game HUD / RPG */
+  .f{background:#0e1621;color:#e6f1ff;font-family:Rajdhani,sans-serif;padding:16px 14px;font-size:15px;background-image:radial-gradient(circle at 50% 0,#1d3350 0,#0e1621 60%)}
+  .f .px{font-family:'Press Start 2P',monospace}
+  .f .hero{display:flex;gap:10px;align-items:center}
+  .f .av{width:54px;height:54px;border-radius:10px;border:2px solid #ffc83d;background:#1b2a3d;display:flex;align-items:center;justify-content:center}
+  .f .lv{font-size:9px;color:#ffc83d}
+  .f .name{font-size:20px;font-weight:700;line-height:1}
+  .f .xp{height:8px;background:#1b2a3d;border:1px solid #2f4766;margin-top:5px;border-radius:2px;overflow:hidden;width:180px}
+  .f .xp i{display:block;height:100%;width:68%;background:linear-gradient(90deg,#ffc83d,#ff8a00)}
+  .f .xpt{font-size:12px;color:#8aa4c4}
+  .f .stats{margin-top:12px;background:#132030;border:1px solid #2f4766;border-radius:8px;padding:10px}
+  .f .st{display:flex;align-items:center;gap:8px;margin:5px 0}
+  .f .st span{width:44px;font-weight:700;font-size:13px}
+  .f .st .b{flex:1;height:12px;background:#0b1320;border:1px solid #2f4766;border-radius:2px;overflow:hidden}
+  .f .st .b i{display:block;height:100%}
+  .f .st em{font-style:normal;font-size:12px;color:#8aa4c4;width:62px;text-align:right}
+  .f .qt{margin-top:12px;font-size:9px;color:#ffc83d;display:flex;justify-content:space-between}
+  .f .q{display:flex;align-items:center;gap:8px;padding:7px 8px;margin-top:6px;background:#132030;border:1px solid #2f4766;border-radius:6px}
+  .f .q .bx{width:16px;height:16px;border:2px solid #4f6d92;flex:none}
+  .f .q.done{opacity:.55}
+  .f .q.done .bx{background:#3ddc84;border-color:#3ddc84}
+  .f .q .r{margin-left:auto;font-size:12px;color:#ffc83d}
+  .f .boss{margin-top:10px;padding:10px;border:2px solid #ff4d6d;border-radius:8px;background:linear-gradient(90deg,#3a1020,#132030)}
+  .f .boss .t{font-size:9px;color:#ff4d6d}
+  .f .boss b{font-size:22px;display:block;margin-top:4px}
+  .f .boss small{color:#8aa4c4}
+</style>
+
+<h2>Round 2: closer to real gym apps</h2>
+<p class="subtitle">Each one is based on a pattern popular gym or game apps use. Same data as before: 1,420 of 2,400 kcal eaten, back day.</p>
+
+<div class="phones">
+
+  <!-- D -->
+  <div class="pick" data-choice="d" onclick="toggleSelect(this)">
+    <div class="phone d">
+      <div class="h"><b>Today</b><span>Tue, 30 Dec</span></div>
+      <div class="card">
+        <div class="lbl">Calories</div>
+        <div class="kc"><b>1,420</b><span>/ 2,400 · 980 left</span></div>
+        <div class="pb"><i></i></div>
+        <div class="mm">
+          <div><b>98g</b>Protein<div class="t"><i style="width:61%;background:#f43f5e"></i></div></div>
+          <div><b>140g</b>Carbs<div class="t"><i style="width:56%;background:#f59e0b"></i></div></div>
+          <div><b>40g</b>Fat<div class="t"><i style="width:57%;background:#a855f7"></i></div></div>
+          <div><b>18g</b>Fiber<div class="t"><i style="width:60%;background:#22c55e"></i></div></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="lbl">Meals</div>
+        <table>
+          <tr><td><span class="ok">✓</span> Oats + whey</td><td class="n">520</td></tr>
+          <tr><td><span class="ok">✓</span> Chicken rice 200g</td><td class="n">900</td></tr>
+          <tr><td>○ Greek yogurt</td><td class="n">180</td></tr>
+          <tr><td>○ Salmon + potatoes</td><td class="n">650</td></tr>
+        </table>
+      </div>
+      <div class="card">
+        <div class="lbl">Workout · Back</div>
+        <div class="ex"><span>Lat pulldown</span><span>4 × 10</span></div>
+        <div class="prev">Last: 55kg × 10 → try 57.5kg</div>
+        <div class="ex"><span>Barbell row</span><span>4 × 8</span></div>
+        <div class="ex"><span>+ 4 more</span><span></span></div>
+      </div>
+      <div class="start">Start workout</div>
+    </div>
+    <h3>D. The Pro Tool</h3>
+    <p>Clean, dark grey, one blue accent and tidy tables, like Hevy and Strong. It shows last session's weights and suggests the next increase. Familiar and fast.</p>
+    <div class="from">Pattern: Hevy, Strong</div>
+  </div>
+
+  <!-- E -->
+  <div class="pick" data-choice="e" onclick="toggleSelect(this)">
+    <div class="phone e">
+      <div class="h"><b>Back Day</b><span class="chip">Tue 30 Dec</span></div>
+      <div class="body">
+        <svg width="210" height="200" viewBox="0 0 210 200">
+          <!-- simple back-view figure -->
+          <g fill="#2d2550">
+            <circle cx="105" cy="22" r="16"/>
+            <rect x="97" y="36" width="16" height="10" rx="4"/>
+            <rect x="60" y="46" width="90" height="22" rx="10" fill="#ec4899" opacity=".75"/>
+            <path d="M68 68 h74 l-8 50 h-58z" fill="#8b5cf6"/>
+            <rect x="80" y="118" width="50" height="16" rx="6" fill="#8b5cf6" opacity=".6"/>
+            <rect x="38" y="50" width="20" height="60" rx="10"/>
+            <rect x="152" y="50" width="20" height="60" rx="10"/>
+            <rect x="34" y="112" width="18" height="46" rx="9"/>
+            <rect x="158" y="112" width="18" height="46" rx="9"/>
+            <rect x="80" y="136" width="22" height="60" rx="10"/>
+            <rect x="108" y="136" width="22" height="60" rx="10"/>
+          </g>
+        </svg>
+      </div>
+      <div class="rec"><span><i style="background:#8b5cf6"></i>Training today</span><span><i style="background:#ec4899"></i>Secondary</span><span><i style="background:#2d2550"></i>Recovered</span></div>
+      <div class="fuel">
+        <div class="top"><span>Fuel left</span><b>980 kcal</b></div>
+        <div class="seg"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+        <div class="mr"><span>P <b>98</b>/160</span><span>C <b>140</b>/250</span><span>F <b>40</b>/70</span><span>Fib <b>18</b>/30</span></div>
+      </div>
+      <div class="next"><div class="ic"></div><div>Next meal: Greek yogurt · 180 kcal<small>then Salmon + potatoes · 650</small></div></div>
+      <div class="go">Start Back · 6 exercises</div>
+    </div>
+    <h3>E. The Body Map</h3>
+    <p>Your body lights up the muscles you're training today and fades as they recover. Food is shown as fuel. Visual and motivating, with a deep purple and pink glow.</p>
+    <div class="from">Pattern: Fitbod muscle recovery map</div>
+  </div>
+
+  <!-- F -->
+  <div class="pick" data-choice="f" onclick="toggleSelect(this)">
+    <div class="phone f">
+      <div class="hero">
+        <div class="av"><svg width="30" height="30" viewBox="0 0 8 8" shape-rendering="crispEdges"><rect x="3" y="0" width="2" height="2" fill="#ffc83d"/><rect x="2" y="2" width="4" height="3" fill="#4fa3ff"/><rect x="1" y="2" width="1" height="2" fill="#ffc83d"/><rect x="6" y="2" width="1" height="2" fill="#ffc83d"/><rect x="2" y="5" width="1" height="3" fill="#8aa4c4"/><rect x="5" y="5" width="1" height="3" fill="#8aa4c4"/></svg></div>
+        <div>
+          <div class="px lv">LV 12</div>
+          <div class="name">Iron Apprentice</div>
+          <div class="xp"><i></i></div>
+          <div class="xpt">680 / 1000 XP · 9-day streak</div>
+        </div>
+      </div>
+      <div class="stats">
+        <div class="st"><span>KCAL</span><div class="b"><i style="width:59%;background:#ffc83d"></i></div><em>1420/2400</em></div>
+        <div class="st"><span>PROT</span><div class="b"><i style="width:61%;background:#ff4d6d"></i></div><em>98/160</em></div>
+        <div class="st"><span>CARB</span><div class="b"><i style="width:56%;background:#4fa3ff"></i></div><em>140/250</em></div>
+        <div class="st"><span>FAT</span><div class="b"><i style="width:57%;background:#b98cff"></i></div><em>40/70</em></div>
+        <div class="st"><span>FIBR</span><div class="b"><i style="width:60%;background:#3ddc84"></i></div><em>18/30</em></div>
+      </div>
+      <div class="px qt"><span>DAILY QUESTS</span><span>2/5</span></div>
+      <div class="q done"><div class="bx"></div>Oats + whey<span class="r">+20 XP</span></div>
+      <div class="q done"><div class="bx"></div>Chicken rice 200g<span class="r">+20 XP</span></div>
+      <div class="q"><div class="bx"></div>Greek yogurt<span class="r">+20 XP</span></div>
+      <div class="q"><div class="bx"></div>Salmon + potatoes<span class="r">+20 XP</span></div>
+      <div class="boss"><div class="px t">TODAY'S BOSS</div><b>BACK DAY</b><small>6 exercises · beat a PR for +100 XP</small></div>
+    </div>
+    <h3>F. The Game</h3>
+    <p>Your day is a quest log. Macros are stat bars, meals give XP, training is the boss fight, and you level up and keep a streak. Pixel touches, but still readable.</p>
+    <div class="from">Pattern: RPG / Habitica-style gamified apps</div>
+  </div>
+
+</div>
