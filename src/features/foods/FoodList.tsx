@@ -4,7 +4,7 @@ import type { Food } from '../../core/types'
 import { foodsRepo } from '../../db/foods'
 import { foodName, per100Label } from '../shared/foodText'
 import { ChevronRight, PlusIcon, SearchIcon } from '../shared/icons'
-import { Button, PageHeader } from '../shared/ui'
+import { Button, ConfirmSheet, PageHeader } from '../shared/ui'
 import { useLoad } from '../shared/useLoad'
 import { FoodForm } from './FoodForm'
 
@@ -96,6 +96,7 @@ export function FoodListPage() {
 }
 
 export function FoodEditPage() {
+  const [confirming, setConfirming] = useState(false)
   const { id } = useParams()
   const navigate = useNavigate()
   const isNew = id === undefined
@@ -110,16 +111,21 @@ export function FoodEditPage() {
         )}
         {!isNew && data === null && <p className="text-muted">This food no longer exists.</p>}
         {data && (
-          <Button
-            variant="danger"
-            className="mt-3 w-full"
-            onClick={async () => {
+          <Button variant="danger" className="mt-3 w-full" onClick={() => setConfirming(true)}>
+            Delete food
+          </Button>
+        )}
+        {data && confirming && (
+          <ConfirmSheet
+            title={`Delete ${data.name}?`}
+            body="Past days keep what you ate. Meals that use it no longer count it."
+            confirmLabel="Delete"
+            onClose={() => setConfirming(false)}
+            onConfirm={async () => {
               await foodsRepo.remove(data.id)
               navigate('/plan/foods')
             }}
-          >
-            Delete food
-          </Button>
+          />
         )}
       </div>
     </>

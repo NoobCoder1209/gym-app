@@ -1,8 +1,11 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { foodsRepo } from '../../db/foods'
 import { mealsRepo } from '../../db/meals'
+import { FoodEditPage } from '../foods/FoodList'
+import { MealEditPage } from './MealList'
 import { resetDb } from '../../test/db'
 import { nutrients, seedFood } from '../../test/seed'
 import { MealEditor } from './MealEditor'
@@ -80,5 +83,65 @@ describe('MealEditor', () => {
     await addFood(user, 'Rice', '0')
     expect(screen.getByRole('button', { name: 'Save meal' })).toBeDisabled()
     expect(screen.getByTestId('meal-total')).toHaveTextContent('0 kcal')
+  })
+})
+
+describe('MealEditor with a deleted food', () => {
+  it('marks the deleted food and leaves it out of the total', async () => {
+    const rice = await seedFood('Rice', nutrients(130))
+    const oil = await seedFood('Olive oil', nutrients(884))
+    await foodsRepo.remove(oil.id)
+    const meal = await mealsRepo.put({
+      name: 'Rice bowl',
+      items: [
+        { foodId: rice.id, grams: 100 },
+        { foodId: oil.id, grams: 10 },
+      ],
+    })
+    render(
+      <MemoryRouter>
+        <MealEditor meal={meal} />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Olive oil (deleted)')).toBeInTheDocument()
+    expect(screen.getByTestId('meal-total')).toHaveTextContent('130 kcal')
+  })
+})
+
+describe('meal and food deletion', () => {
+  it('asks before deleting a meal', async () => {
+    const user = userEvent.setup()
+    const meal = await mealsRepo.put({ name: 'Rice bowl', items: [] })
+    render(
+      <MemoryRouter initialEntries={[`/plan/meals/${meal.id}`]}>
+        <Routes>
+          <Route path="/plan/meals/:id" element={<MealEditPage />} />
+          <Route path="/plan/meals" element={<p>Meals list</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Delete meal' }))
+    expect(await mealsRepo.all()).toHaveLength(1)
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete Rice bowl?' })).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Meals list')).toBeInTheDocument()
+    expect(await mealsRepo.all()).toHaveLength(0)
+  })
+
+  it('asks before deleting a food', async () => {
+    const user = userEvent.setup()
+    const rice = await seedFood('Rice', nutrients(130))
+    render(
+      <MemoryRouter initialEntries={[`/plan/foods/${rice.id}`]}>
+        <Routes>
+          <Route path="/plan/foods/:id" element={<FoodEditPage />} />
+          <Route path="/plan/foods" element={<p>Foods list</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await user.click(await screen.findByRole('button', { name: 'Delete food' }))
+    expect(await foodsRepo.all()).toHaveLength(1)
+    await user.click(within(screen.getByRole('dialog', { name: 'Delete Rice?' })).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Foods list')).toBeInTheDocument()
+    expect(await foodsRepo.all()).toHaveLength(0)
   })
 })

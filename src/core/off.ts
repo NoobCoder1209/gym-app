@@ -130,13 +130,20 @@ const isNetworkError = (e: unknown) =>
 /**
  * Looks a barcode up in Open Food Facts.
  * - HTTP 404, any other non-2xx, or `status: 0` -> `not_found`.
- * - A network error (fetch `TypeError`), abort or the 6 s timeout -> `offline`.
+ * - A network error (fetch `TypeError`), abort (timeout or the caller's `signal`) -> `offline`.
  *   A 2xx body that is not JSON (e.g. a gym Wi-Fi captive portal) is also treated as offline.
  */
-export async function lookupBarcode(code: string, fetchFn: typeof fetch = fetch): Promise<LookupResult> {
+export async function lookupBarcode(
+  code: string,
+  fetchFn: typeof fetch = fetch,
+  /** Lets the caller cancel, e.g. when the owner taps "Enter manually" while waiting. */
+  signal?: AbortSignal,
+): Promise<LookupResult> {
   const normalized = normalizeBarcode(code)
   const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(normalized)}.json?fields=${FIELDS}`
   const controller = new AbortController()
+  if (signal?.aborted) controller.abort()
+  signal?.addEventListener('abort', () => controller.abort(), { once: true })
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
 
   try {

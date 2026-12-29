@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { localDate } from '../../core/date'
 import { lookupBarcode, type FoodDraft } from '../../core/off'
+import { db } from '../../db/db'
 import { dayLogsRepo } from '../../db/dayLogs'
 import { dayTypesRepo } from '../../db/dayTypes'
 import { foodsRepo } from '../../db/foods'
@@ -172,4 +173,45 @@ describe('ScanPage', () => {
     await user.click(screen.getByRole('button', { name: 'Save food' }))
     expect(await screen.findByRole('dialog', { name: 'Add Banana' })).toBeInTheDocument()
   })
+
+  it('ignores a lookup that finishes after the user moved on', async () => {
+    const user = userEvent.setup()
+    let resolve!: (r: Awaited<ReturnType<typeof lookupBarcode>>) => void
+    let signal: AbortSignal | undefined
+    lookup.mockImplementation((_code, _fetch, s) => {
+      signal = s
+      return new Promise((r) => (resolve = r))
+    })
+    renderScan()
+    await scan(user)
+    const sheet = await screen.findByRole('dialog', { name: 'Looking up the barcode' })
+    await user.click(within(sheet).getByRole('button', { name: 'Enter manually' }))
+    expect(signal?.aborted).toBe(true)
+
+    resolve({ status: 'found', draft: oatsDraft })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.getByRole('heading', { name: 'New food' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: 'Add Rolled oats' })).not.toBeInTheDocument()
+    expect(await foodsRepo.all()).toEqual([])
+  })
+
+  it('lists recent foods by when they were last eaten', async () => {
+    const rice = await seedFood('Rice', nutrients(130))
+    const banana = await seedFood('Banana', nutrients(89))
+    await db.foods.update(banana.id, { updatedAt: Date.now() + 60_000 })
+    await dayLogsRepo.put({
+      date: localDate(),
+      dayType: 'training',
+      updatedAt: 0,
+      entries: [
+        { id: 'e1', name: 'Rice', planned: false, ticked: false, items: [{ itemId: 'i1', foodId: rice.id, foodName: 'Rice', grams: 100, per100: rice.per100 }] },
+      ],
+    })
+    renderScan()
+    await screen.findByText('Banana')
+    const names = screen.getAllByRole('button', { name: /\/ 100 g/ }).map((b) => b.textContent)
+    expect(names[0]).toMatch(/^Rice/)
+    expect(names[1]).toMatch(/^Banana/)
+  })
 })
+

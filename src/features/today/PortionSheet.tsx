@@ -1,14 +1,14 @@
 import { useState, type CSSProperties } from 'react'
 import { parseAmount } from '../../core/amount'
 import { formatAmount, formatInt } from '../../core/format'
-import { defaultGrams } from '../../core/meal'
+import { defaultGrams, MIN_PORTION_GRAMS } from '../../core/meal'
 import { maxGramsThatFit, nutrientsFor, sumNutrients, ZERO } from '../../core/nutrition'
 import type { Food, Nutrients } from '../../core/types'
 import { foodName } from '../shared/foodText'
 import { StackedBar } from '../shared/MacroBars'
 import { Chip, Sheet } from '../shared/ui'
 
-const MIN_GRAMS = 5
+const MIN_GRAMS = MIN_PORTION_GRAMS
 
 type UnitOption = { key: string; label: string; grams: number; base: boolean }
 
@@ -47,7 +47,8 @@ export function PortionSheet({
     { key: 'base', label: food.per === 'ml' ? 'ml' : 'grams', grams: 1, base: true },
     ...food.units.map((u, i) => ({ key: `u${i}`, label: u.label, grams: u.grams, base: false })),
   ]
-  const serving = options.find((o) => !o.base && o.label.toLowerCase() === 'serving')
+  // A serving smaller than the 5 g minimum (e.g. a sweetener) starts in grams instead.
+  const serving = options.find((o) => !o.base && o.label.toLowerCase() === 'serving' && o.grams >= MIN_GRAMS)
   const [unitKey, setUnitKey] = useState(serving?.key ?? 'base')
   const [qty, setQty] = useState(serving ? '1' : qtyText(defaultGrams(food)))
   const unit = options.find((o) => o.key === unitKey) ?? options[0]
@@ -83,7 +84,8 @@ export function PortionSheet({
     setQty(qtyText(g))
   }
 
-  const unitWord = unit.base ? baseLabel : unit.label
+  const plural = parsedQty !== null && parsedQty !== 1 && !/s$/i.test(unit.label)
+  const unitWord = unit.base ? baseLabel : `${unit.label}${plural ? 's' : ''}`
 
   return (
     <Sheet label={`Add ${foodName(food)}`} onClose={onClose}>
@@ -146,17 +148,19 @@ export function PortionSheet({
           />
         )}
       </div>
-      <button
-        type="button"
-        onClick={() => Number.isFinite(fits) && fits >= MIN_GRAMS && setGrams(fits)}
-        className={`mt-1.5 min-h-8 text-left text-[12px] ${fits >= MIN_GRAMS ? 'text-fibre' : 'text-warn'}`}
-      >
-        {!Number.isFinite(fits)
-          ? 'No limit'
-          : fits >= MIN_GRAMS
-            ? `Up to ${formatInt(fits)} ${baseLabel} fits today`
-            : 'Nothing more fits today'}
-      </button>
+      {!Number.isFinite(fits) ? (
+        <p className="mt-1.5 flex min-h-11 items-center text-[12px] text-fibre">No limit</p>
+      ) : fits >= MIN_GRAMS ? (
+        <button
+          type="button"
+          onClick={() => setGrams(fits)}
+          className="mt-1.5 flex min-h-11 items-center text-left text-[12px] text-fibre"
+        >
+          Up to {formatInt(fits)} {baseLabel} fits today
+        </button>
+      ) : (
+        <p className="mt-1.5 flex min-h-11 items-center text-[12px] text-warn">Nothing more fits today</p>
+      )}
 
       <div data-testid="left-after" className="mt-2 rounded-[14px] bg-bg px-3.5 py-3">
         <div className="flex items-baseline justify-between text-[14px]">

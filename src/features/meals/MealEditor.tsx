@@ -112,7 +112,7 @@ export function MealEditor({ meal, onSaved }: { meal?: Meal; onSaved?: (meal: Me
                   type="button"
                   aria-label={`Scale ×${f}`}
                   onClick={() => scale(f)}
-                  className="min-h-9 rounded-[10px] bg-chip px-2.5 text-[13px] font-semibold"
+                  className="min-h-11 rounded-[10px] bg-chip px-2.5 text-[13px] font-semibold"
                 >
                   ×{f}
                 </button>
@@ -123,8 +123,8 @@ export function MealEditor({ meal, onSaved }: { meal?: Meal; onSaved?: (meal: Me
         <ul>
           {parsed.map((r) => {
             const food = foods.get(r.foodId)
-            const label = food ? foodName(food) : 'Missing food'
-            const kcal = food && r.value !== null ? (food.per100.kcal * r.value) / 100 : 0
+            const label = food ? `${foodName(food)}${food.deletedAt ? ' (deleted)' : ''}` : 'Missing food'
+            const kcal = food && !food.deletedAt && r.value !== null ? (food.per100.kcal * r.value) / 100 : 0
             return (
               <li key={r.key} className="flex min-h-14 items-center gap-2 border-b border-divider py-2">
                 <div className="min-w-0 flex-1">

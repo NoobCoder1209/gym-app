@@ -193,3 +193,33 @@ describe('dayLogsRepo.lastGramsFor', () => {
     expect(await dayLogsRepo.lastGramsFor('nope')).toBeUndefined()
   })
 })
+
+describe('dayLogsRepo recent history', () => {
+  const item = (foodId: string, grams: number) => ({
+    itemId: `${foodId}-${grams}`,
+    foodId,
+    foodName: foodId,
+    grams,
+    per100: { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0 },
+  })
+  const eaten = (foodId: string, grams: number) => ({ id: `${foodId}${grams}`, name: 'x', items: [item(foodId, grams)], planned: false, ticked: false })
+
+  it('lastGramsFor only looks at the last 60 days', async () => {
+    await dayLogsRepo.put({ date: '2026-10-30', dayType: 'rest', updatedAt: 0, entries: [eaten('rice', 300)] })
+    await dayLogsRepo.put({ date: '2026-11-01', dayType: 'rest', updatedAt: 0, entries: [eaten('oats', 40)] })
+    expect(await dayLogsRepo.lastGramsFor('rice', '2026-12-30')).toBeUndefined()
+    expect(await dayLogsRepo.lastGramsFor('oats', '2026-12-30')).toBe(40)
+  })
+
+  it('lastEatenDates maps each food to the latest day it was eaten', async () => {
+    await dayLogsRepo.put({ date: '2026-12-28', dayType: 'rest', updatedAt: 0, entries: [eaten('rice', 300), eaten('oats', 40)] })
+    await dayLogsRepo.put({
+      date: '2026-12-29',
+      dayType: 'rest',
+      updatedAt: 0,
+      entries: [eaten('oats', 50), { ...eaten('milk', 200), planned: true, ticked: false }],
+    })
+    const dates = await dayLogsRepo.lastEatenDates('2026-12-30')
+    expect(Object.fromEntries(dates)).toEqual({ rice: '2026-12-28', oats: '2026-12-29' })
+  })
+})

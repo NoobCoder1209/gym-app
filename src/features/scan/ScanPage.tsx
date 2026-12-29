@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { formatInt } from '../../core/format'
 import { lookupBarcode, type FoodDraft } from '../../core/off'
@@ -116,30 +116,61 @@ export function ScanPage() {
   const { log, dayType, totals, actions } = useToday()
   const [step, setStep] = useState<Step>({ kind: 'home' })
   const [q, setQ] = useState('')
-  const { data: results } = useLoad(() => foodsRepo.search(q), [q])
+  const { data } = useLoad(async () => {
+    const [foods, eaten] = await Promise.all([foodsRepo.search(q), dayLogsRepo.lastEatenDates()])
+    return { foods, eaten }
+  }, [q])
+  const results = data?.foods
   const recent = q.trim()
     ? [...(results ?? [])].sort((a, b) => a.name.localeCompare(b.name))
-    : [...(results ?? [])].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 6)
+    : [...(results ?? [])]
+        .sort((a, b) => {
+          // Last eaten first, then the most recently saved.
+          const da = data?.eaten.get(a.id) ?? ''
+          const db = data?.eaten.get(b.id) ?? ''
+          return da === db ? b.updatedAt - a.updatedAt : db.localeCompare(da)
+        })
+        .slice(0, 6)
 
-  async function openPortion(food: Food, source: string) {
+  // Every new flow bumps this, so a slow lookup cannot pull the owner back to a screen they left.
+  const lookupId = useRef(0)
+  const lookupAbort = useRef<AbortController | null>(null)
+  const go = (next: Step) => {
+    lookupId.current++
+    lookupAbort.current?.abort()
+    lookupAbort.current = null
+    setStep(next)
+  }
+  useEffect(() => () => lookupAbort.current?.abort(), [])
+
+  async function openPortion(food: Food, source: string, id = lookupId.current) {
     const lastGrams = await dayLogsRepo.lastGramsFor(food.id)
+    if (id !== lookupId.current) return
     setStep({ kind: 'portion', food, source, lastGrams })
   }
 
   async function onDetected(code: string) {
-    setStep({ kind: 'looking', code })
-    const known = await foodsRepo.byBarcode(code)
-    if (known) return openPortion(known, SOURCE_LIBRARY)
+    go({ kind: 'looking', code })
+    const id = lookupId.current
+    const abort = new AbortController()
+    lookupAbort.current = abort
+    const stale = () => id !== lookupId.current
 
-    const r = await lookupBarcode(code)
+    const known = await foodsRepo.byBarcode(code)
+    if (stale()) return
+    if (known) return openPortion(known, SOURCE_LIBRARY, id)
+
+    const r = await lookupBarcode(code, undefined, abort.signal)
+    if (stale()) return
     if (r.status === 'found') {
       const saved = await foodsRepo.put(r.draft)
+      if (stale()) return
       if (r.draft.incomplete) {
         // Keep the incomplete flag on the form so it asks the owner to check the values.
         setStep({ kind: 'form', initial: { ...saved, incomplete: true } })
         return
       }
-      return openPortion(saved, SOURCE_OFF)
+      return openPortion(saved, SOURCE_OFF, id)
     }
     const draft: Partial<FoodDraft> = { barcode: code, source: 'manual' }
     setStep({
@@ -161,8 +192,8 @@ export function ScanPage() {
     else setStep({ kind: 'target', food, grams })
   }
 
-  const home = () => setStep({ kind: 'home' })
-  const manual = () => setStep({ kind: 'form', initial: { source: 'manual' } })
+  const home = () => go({ kind: 'home' })
+  const manual = () => go({ kind: 'form', initial: { source: 'manual' } })
 
   if (step.kind === 'form') {
     return (
@@ -203,7 +234,7 @@ export function ScanPage() {
       {!q.trim() && (
         <button
           type="button"
-          onClick={() => setStep({ kind: 'camera' })}
+          onClick={() => go({ kind: 'camera' })}
           className="mt-3.5 flex h-[130px] w-full flex-col items-center justify-center gap-2 rounded-[20px] border border-border bg-raised font-bold transition-transform active:scale-[0.99]"
         >
           <ScanIcon size={40} className="text-accent" />
@@ -238,7 +269,7 @@ export function ScanPage() {
           <p className="mt-1 text-[13px] text-muted">Checking your foods, then the food database.</p>
           <button
             type="button"
-            onClick={() => setStep({ kind: 'form', initial: { barcode: step.code, source: 'manual' } })}
+            onClick={() => go({ kind: 'form', initial: { barcode: step.code, source: 'manual' } })}
             className="mt-4 min-h-12 w-full rounded-[14px] bg-chip text-[15px] font-bold"
           >
             Enter manually

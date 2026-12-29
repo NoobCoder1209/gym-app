@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { formatInt } from '../../core/format'
 import { mealTotals } from '../../core/meal'
@@ -5,7 +6,7 @@ import { db } from '../../db/db'
 import { mealsRepo } from '../../db/meals'
 import { ChevronRight, PlusIcon } from '../shared/icons'
 import { MacroStripe } from '../shared/MacroBars'
-import { Button, PageHeader } from '../shared/ui'
+import { Button, ConfirmSheet, PageHeader } from '../shared/ui'
 import { useLoad } from '../shared/useLoad'
 import { MealEditor } from './MealEditor'
 
@@ -57,6 +58,7 @@ export function MealListPage() {
 }
 
 export function MealEditPage() {
+  const [confirming, setConfirming] = useState(false)
   const { id } = useParams()
   const navigate = useNavigate()
   const isNew = id === undefined
@@ -69,16 +71,21 @@ export function MealEditPage() {
         {(isNew || data) && <MealEditor key={data?.id ?? 'new'} meal={data ?? undefined} onSaved={() => navigate('/plan/meals')} />}
         {!isNew && data === null && <p className="text-muted">This meal no longer exists.</p>}
         {data && (
-          <Button
-            variant="danger"
-            className="mt-3 w-full"
-            onClick={async () => {
+          <Button variant="danger" className="mt-3 w-full" onClick={() => setConfirming(true)}>
+            Delete meal
+          </Button>
+        )}
+        {data && confirming && (
+          <ConfirmSheet
+            title={`Delete ${data.name}?`}
+            body="Past days keep what you ate. It is removed from your day types."
+            confirmLabel="Delete"
+            onClose={() => setConfirming(false)}
+            onConfirm={async () => {
               await mealsRepo.remove(data.id)
               navigate('/plan/meals')
             }}
-          >
-            Delete meal
-          </Button>
+          />
         )}
       </div>
     </>

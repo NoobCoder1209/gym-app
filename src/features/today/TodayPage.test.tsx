@@ -289,3 +289,39 @@ describe('TodayPage entry menu', () => {
     expect(screen.getByText(/Meals you've ticked or changed, and extras, stay\./)).toBeInTheDocument()
   })
 })
+
+describe('PortionSheet details', () => {
+  const food = (extra: Partial<Food> = {}): Food => ({
+    id: 'f2',
+    name: 'Greek yogurt',
+    per100: nutrients(97, 9, 4, 2, 0),
+    per: 'g',
+    units: [{ label: 'cup', grams: 150 }],
+    source: 'manual',
+    updatedAt: 0,
+    ...extra,
+  })
+
+  it('shows the unit amount with exact grams', async () => {
+    const user = userEvent.setup()
+    render(<PortionSheet food={food()} kcalLeftNow={980} onConfirm={() => {}} onClose={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'cup 150 g' }))
+    const amount = screen.getByLabelText('Amount')
+    await user.clear(amount)
+    await user.type(amount, '1,5')
+    expect(screen.getByText(/cups · 225 g/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add 225 g to today' })).toBeEnabled()
+  })
+
+  it('starts at 5 g when the serving is smaller than that', () => {
+    render(
+      <PortionSheet food={food({ units: [{ label: 'serving', grams: 2 }] })} kcalLeftNow={980} onConfirm={() => {}} onClose={() => {}} />,
+    )
+    expect(screen.getByRole('button', { name: 'Add 5 g to today' })).toBeEnabled()
+  })
+
+  it('shows plain text, not a button, when nothing fits', () => {
+    render(<PortionSheet food={food()} kcalLeftNow={0} onConfirm={() => {}} onClose={() => {}} />)
+    expect(screen.getByText('Nothing more fits today').closest('button')).toBeNull()
+  })
+})

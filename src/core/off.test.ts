@@ -200,3 +200,21 @@ describe('lookupBarcode', () => {
     }
   })
 })
+
+describe('lookupBarcode cancellation', () => {
+  it('aborts the request when the caller signal aborts', async () => {
+    let seen: AbortSignal | undefined
+    const fetchFn: FetchFn = vi.fn(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          seen = init?.signal ?? undefined
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        }),
+    )
+    const caller = new AbortController()
+    const pending = lookupBarcode('1', fetchFn, caller.signal)
+    caller.abort()
+    expect(await pending).toEqual({ status: 'offline' })
+    expect(seen?.aborted).toBe(true)
+  })
+})

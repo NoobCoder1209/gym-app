@@ -9,8 +9,9 @@ const hints = new Map<DecodeHintType, unknown>([
 ])
 
 /**
- * Live rear-camera preview that reports the first EAN/UPC code it reads. The camera stream
- * stops after a detection and on unmount.
+ * Live rear-camera preview that reports the first EAN/UPC code it reads. We open the camera
+ * ourselves, so the stream is stopped after a detection and on unmount, including when React
+ * StrictMode unmounts before the camera finished starting.
  */
 export function BarcodeScanner({ onDetected, onError }: { onDetected: (code: string) => void; onError?: (e: ScannerError) => void }) {
   const video = useRef<HTMLVideoElement>(null)
@@ -22,11 +23,13 @@ export function BarcodeScanner({ onDetected, onError }: { onDetected: (code: str
   useEffect(() => {
     const el = video.current
     if (!el) return
-    let controls: IScannerControls | undefined
     let stopped = false
-    const stop = () => {
+    let stream: MediaStream | undefined
+    let controls: IScannerControls | undefined
+    const stopAll = () => {
       stopped = true
       controls?.stop()
+      stream?.getTracks().forEach((t) => t.stop())
     }
 
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -34,29 +37,31 @@ export function BarcodeScanner({ onDetected, onError }: { onDetected: (code: str
       return
     }
 
-    const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 150 })
-    reader
-      .decodeFromConstraints(
-        { audio: false, video: { facingMode: { ideal: 'environment' } } },
-        el,
-        (result, _err, c) => {
+    void (async () => {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' } } })
+        stream = s
+        if (stopped) {
+          s.getTracks().forEach((t) => t.stop())
+          return
+        }
+        const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 150 })
+        const c = await reader.decodeFromStream(s, el, (result) => {
           if (!result || stopped) return
-          stopped = true
-          c.stop()
+          stopAll()
           handlers.current.onDetected(result.getText())
-        },
-      )
-      .then((c) => {
+        })
         controls = c
         if (stopped) c.stop()
-      })
-      .catch((e: unknown) => {
+      } catch (e) {
+        stream?.getTracks().forEach((t) => t.stop())
         if (stopped) return
-        const name = e instanceof Error ? e.name : ''
+        const name = typeof e === 'object' && e !== null && 'name' in e ? String(e.name) : ''
         handlers.current.onError?.(name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'unavailable')
-      })
+      }
+    })()
 
-    return stop
+    return stopAll
   }, [])
 
   return <video ref={video} className="absolute inset-0 size-full object-cover" muted playsInline autoPlay />
