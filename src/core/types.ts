@@ -49,6 +49,8 @@ export type LogEntry = {
   planned: boolean
   ticked: boolean
   sourceMealId?: string
+  /** Changed today (amounts, swapped or added to). Kept when the day type swaps its meals. */
+  edited?: boolean
 }
 
 export type DayLog = {
@@ -57,4 +59,6 @@ export type DayLog = {
   dayType: DayTypeId
   entries: LogEntry[]
   updatedAt: number
+  /** Set once the owner changes the day, so an emptied day is not refilled from defaults. */
+  touched?: true
 }

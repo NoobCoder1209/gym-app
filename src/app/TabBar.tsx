@@ -71,7 +71,7 @@ function TabLink({ tab }: { tab: Tab }) {
       end={tab.to === '/'}
       className={({ isActive }) =>
         `flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-medium tracking-wide transition-colors ${
-          isActive ? 'text-accent' : 'text-muted'
+          isActive ? 'text-text' : 'text-muted'
         }`
       }
     >
@@ -86,7 +86,7 @@ export function TabBar() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-20 border-t border-divider bg-bg/95 backdrop-blur"
+      className="fixed inset-x-0 bottom-0 z-20 border-t border-[#272b31] bg-tabbar/95 backdrop-blur"
       style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
       <div className="mx-auto flex h-16 max-w-lg items-center px-2">
@@ -98,8 +98,10 @@ export function TabBar() {
             to="/scan"
             aria-label="Scan"
             className={({ isActive }) =>
-              `-mt-7 flex size-14 items-center justify-center rounded-full bg-accent text-white shadow-lg shadow-black/40 ring-4 ring-bg transition-transform active:scale-95 ${
-                isActive ? 'brightness-110' : ''
+              `-mt-7 flex size-14 items-center justify-center rounded-[18px] bg-accent text-white transition-transform active:scale-95 ${
+                isActive
+                  ? 'shadow-[0_0_0_3px_var(--color-bg),0_0_0_5px_var(--color-accent)]'
+                  : 'shadow-[0_8px_20px_rgba(59,130,246,.35)]'
               }`
             }
           >

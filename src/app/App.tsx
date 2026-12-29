@@ -1,4 +1,11 @@
 import { Route, Routes } from 'react-router'
+import { DayTypePage } from '../features/daytypes/DayTypePage'
+import { MealEditPage, MealListPage } from '../features/meals/MealList'
+import { FoodEditPage, FoodListPage } from '../features/foods/FoodList'
+import { PlanPage } from '../features/plan/PlanPage'
+import { ScanPage } from '../features/scan/ScanPage'
+import { SettingsPage } from '../features/settings/SettingsPage'
+import { TodayPage } from '../features/today/TodayPage'
 import { TabBar } from './TabBar'
 
 function Placeholder({ title }: { title: string }) {
@@ -21,11 +28,18 @@ export function App() {
         }}
       >
         <Routes>
-          <Route path="/" element={<Placeholder title="Today" />} />
+          <Route path="/" element={<TodayPage />} />
           <Route path="/calendar" element={<Placeholder title="Calendar" />} />
-          <Route path="/scan" element={<Placeholder title="Scan" />} />
-          <Route path="/plan" element={<Placeholder title="Plan" />} />
-          <Route path="/settings" element={<Placeholder title="Settings" />} />
+          <Route path="/scan" element={<ScanPage />} />
+          <Route path="/plan" element={<PlanPage />} />
+          <Route path="/plan/days/:id" element={<DayTypePage />} />
+          <Route path="/plan/meals" element={<MealListPage />} />
+          <Route path="/plan/meals/new" element={<MealEditPage />} />
+          <Route path="/plan/meals/:id" element={<MealEditPage />} />
+          <Route path="/plan/foods" element={<FoodListPage />} />
+          <Route path="/plan/foods/new" element={<FoodEditPage />} />
+          <Route path="/plan/foods/:id" element={<FoodEditPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Placeholder title="Not found" />} />
         </Routes>
       </main>

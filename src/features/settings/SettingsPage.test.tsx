@@ -1,0 +1,95 @@
+import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { exportAll } from '../../db/backup'
+import { foodsRepo } from '../../db/foods'
+import { resetDb } from '../../test/db'
+import { nutrients, seedFood } from '../../test/seed'
+import { SettingsPage } from './SettingsPage'
+
+beforeEach(resetDb)
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+function renderSettings() {
+  render(
+    <MemoryRouter>
+      <SettingsPage />
+    </MemoryRouter>,
+  )
+}
+
+describe('SettingsPage', () => {
+  it('exports a backup file', async () => {
+    const user = userEvent.setup()
+    const create = vi.fn(() => 'blob:backup')
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderSettings()
+    await user.click(screen.getByRole('button', { name: /Export a backup/ }))
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(click).toHaveBeenCalledTimes(1)
+    expect(await screen.findByText(/Backup saved/)).toBeInTheDocument()
+  })
+
+  it('restores a backup after confirming', async () => {
+    const user = userEvent.setup()
+    await seedFood('Rice', nutrients(130))
+    const file = new File([await exportAll()], 'gym-backup.json', { type: 'application/json' })
+    await resetDb()
+    await seedFood('Banana', nutrients(89))
+
+    renderSettings()
+    await user.upload(screen.getByLabelText(/Restore from a backup/), file)
+    expect(await screen.findByRole('dialog', { name: 'Replace your data?' })).toBeInTheDocument()
+    expect(screen.getByText(/1 food, 0 meals and 0 days/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Replace my data' }))
+
+    expect(await screen.findByText(/Backup restored/)).toBeInTheDocument()
+    expect((await foodsRepo.all()).map((f) => f.name)).toEqual(['Rice'])
+  })
+
+  it('reports a bad file and keeps the data', async () => {
+    const user = userEvent.setup()
+    await seedFood('Banana', nutrients(89))
+    renderSettings()
+    await user.upload(screen.getByLabelText(/Restore from a backup/), new File(['nope'], 'x.json', { type: 'application/json' }))
+    expect(await screen.findByText('This file is not a backup from this app.')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await foodsRepo.all()).toHaveLength(1)
+  })
+
+  it('falls back to a download when the share sheet is not allowed', async () => {
+    const user = userEvent.setup()
+    Object.assign(navigator, {
+      canShare: () => true,
+      share: vi.fn(() => Promise.reject(new DOMException('no gesture', 'NotAllowedError'))),
+    })
+    const create = vi.fn(() => 'blob:backup')
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderSettings()
+    await user.click(screen.getByRole('button', { name: /Export a backup/ }))
+    expect(await screen.findByText(/Backup saved/)).toBeInTheDocument()
+    expect(click).toHaveBeenCalledTimes(1)
+    Object.assign(navigator, { canShare: undefined, share: undefined })
+  })
+
+  it('offers to export the current data before replacing it', async () => {
+    const user = userEvent.setup()
+    await seedFood('Rice', nutrients(130))
+    const file = new File([await exportAll()], 'gym-backup.json', { type: 'application/json' })
+    const create = vi.fn(() => 'blob:backup')
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderSettings()
+    await user.upload(screen.getByLabelText(/Restore from a backup/), file)
+    const sheet = await screen.findByRole('dialog', { name: 'Replace your data?' })
+    await user.click(within(sheet).getByRole('button', { name: 'Export current data first' }))
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog', { name: 'Replace your data?' })).toBeInTheDocument()
+  })
+})
+

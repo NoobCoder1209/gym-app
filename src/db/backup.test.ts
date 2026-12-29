@@ -1,0 +1,131 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resetDb } from '../test/db'
+import { nutrients, seedFood } from '../test/seed'
+import { BackupError, exportAll, importAll, readBackup, restoreBackup } from './backup'
+import { db } from './db'
+import { dayLogsRepo } from './dayLogs'
+import { dayTypesRepo } from './dayTypes'
+import { foodsRepo } from './foods'
+import { mealsRepo } from './meals'
+
+beforeEach(resetDb)
+
+async function snapshot() {
+  return {
+    foods: await db.foods.orderBy('id').toArray(),
+    meals: await db.meals.orderBy('id').toArray(),
+    dayTypes: await db.dayTypes.orderBy('id').toArray(),
+    dayLogs: await db.dayLogs.orderBy('date').toArray(),
+  }
+}
+
+async function seed() {
+  const rice = await seedFood('Rice', nutrients(130, 2.7, 28, 0.3, 0.4))
+  const gone = await seedFood('Old food', nutrients(50))
+  await foodsRepo.remove(gone.id)
+  const meal = await mealsRepo.put({ name: 'Rice bowl', items: [{ foodId: rice.id, grams: 200 }] })
+  await dayTypesRepo.put({ ...(await dayTypesRepo.get('training')), mealIds: [meal.id] })
+  await dayTypesRepo.get('rest')
+  await dayLogsRepo.put({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0 })
+}
+
+describe('backup', () => {
+  it('round-trips every table, including soft-deleted records', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-12-30T10:00:00Z'))
+    await seed()
+    const before = await snapshot()
+
+    const blob = await exportAll()
+    const json = JSON.parse(await blob.text())
+    expect(json.version).toBe(1)
+    expect(json.exportedAt).toBe('2026-12-30T10:00:00.000Z')
+    expect(json.foods).toHaveLength(2)
+    vi.useRealTimers()
+
+    await resetDb()
+    await seedFood('Something else', nutrients(1))
+    await importAll(blob)
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('rejects a file that is not a backup and keeps the current data', async () => {
+    await seed()
+    const before = await snapshot()
+    await expect(importAll(new Blob(['not json']))).rejects.toBeInstanceOf(BackupError)
+    await expect(importAll(new Blob([JSON.stringify({ version: 2, foods: [] })]))).rejects.toBeInstanceOf(BackupError)
+    await expect(
+      importAll(new Blob([JSON.stringify({ version: 1, foods: [{ name: 'no id' }], meals: [], dayTypes: [], dayLogs: [] })])),
+    ).rejects.toBeInstanceOf(BackupError)
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('reads counts before restoring', async () => {
+    await seed()
+    const b = await readBackup(await exportAll())
+    expect([b.foods.length, b.meals.length, b.dayTypes.length, b.dayLogs.length]).toEqual([2, 1, 2, 1])
+  })
+})
+
+describe('backup validation', () => {
+  const per100 = { kcal: 100, protein: 1, carbs: 1, fat: 1, fibre: 1 }
+  const valid = () => ({
+    version: 1,
+    exportedAt: '2026-12-30T10:00:00.000Z',
+    foods: [{ id: 'f1', name: 'Rice', per100: { ...per100 }, per: 'g', units: [{ label: 'cup', grams: 150 }], source: 'manual', updatedAt: 1 }],
+    meals: [{ id: 'm1', name: 'Bowl', items: [{ foodId: 'f1', grams: 200 }], updatedAt: 1 }],
+    dayTypes: [{ id: 'training', targets: { ...per100 }, mealIds: ['m1'], updatedAt: 1 }],
+    dayLogs: [
+      {
+        date: '2026-12-30',
+        dayType: 'training',
+        updatedAt: 1,
+        entries: [{ id: 'e1', name: 'Bowl', planned: true, ticked: false, items: [{ itemId: 'i1', foodId: 'f1', foodName: 'Rice', grams: 200, per100: { ...per100 } }] }],
+      },
+    ],
+  })
+  type B = ReturnType<typeof valid>
+  const file = (b: unknown) => new Blob([JSON.stringify(b)])
+
+  it('accepts a valid backup', async () => {
+    await expect(readBackup(file(valid()))).resolves.toMatchObject({ version: 1 })
+  })
+
+  it.each<[string, (b: B) => void]>([
+    ['a negative nutrient', (b) => (b.foods[0].per100.fat = -1)],
+    ['a nutrient that is not a number', (b) => ((b.foods[0].per100 as Record<string, unknown>).kcal = '100')],
+    ['a missing nutrient', (b) => delete (b.foods[0].per100 as Partial<typeof per100>).fibre],
+    ['a unit of 0 g', (b) => (b.foods[0].units[0].grams = 0)],
+    ['an original name that is not text', (b) => ((b.foods[0] as Record<string, unknown>).nameOriginal = 5)],
+    ['a barcode that is not text', (b) => ((b.foods[0] as Record<string, unknown>).barcode = 380)],
+    ['a logged food name that is not text', (b) => ((b.dayLogs[0].entries[0].items[0] as Record<string, unknown>).foodName = 1)],
+    ['a food without a name', (b) => delete (b.foods[0] as Partial<B['foods'][0]>).name],
+    ['a meal item of 0 g', (b) => (b.meals[0].items[0].grams = 0)],
+    ['an unknown day type', (b) => (b.dayTypes[0].id = 'cheat')],
+    ['incomplete targets', (b) => delete (b.dayTypes[0].targets as Partial<typeof per100>).protein],
+    ['a bad date', (b) => (b.dayLogs[0].date = '30/12/2026')],
+    ['a bad day type on a day', (b) => (b.dayLogs[0].dayType = 'cheat')],
+    ['entries that are not a list', (b) => ((b.dayLogs[0] as Record<string, unknown>).entries = {})],
+    ['entry items that are not a list', (b) => ((b.dayLogs[0].entries[0] as Record<string, unknown>).items = 'x')],
+    ['an item without itemId', (b) => delete (b.dayLogs[0].entries[0].items[0] as Partial<B['dayLogs'][0]['entries'][0]['items'][0]>).itemId],
+    ['an item of 0 g', (b) => (b.dayLogs[0].entries[0].items[0].grams = 0)],
+    ['an item with bad per100', (b) => (b.dayLogs[0].entries[0].items[0].per100.carbs = -2)],
+  ])('rejects %s and changes nothing', async (_label, mutate) => {
+    await seed()
+    const before = await snapshot()
+    const b = valid()
+    mutate(b)
+    await expect(importAll(file(b))).rejects.toBeInstanceOf(BackupError)
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('keeps the old data when writing the backup fails halfway', async () => {
+    await seed()
+    const before = await snapshot()
+    const backup = await readBackup(file(valid()))
+    vi.spyOn(db.meals, 'bulkPut').mockRejectedValueOnce(new Error('disk full'))
+    await expect(restoreBackup(backup)).rejects.toThrow()
+    vi.restoreAllMocks()
+    expect(await snapshot()).toEqual(before)
+  })
+})
