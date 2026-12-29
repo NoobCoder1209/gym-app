@@ -5,7 +5,7 @@ import { mealTotals } from '../../core/meal'
 import { kcalFromMacros } from '../../core/nutrition'
 import type { DayType, DayTypeId, Food, Meal, Nutrients } from '../../core/types'
 import { dayTypesRepo } from '../../db/dayTypes'
-import { foodsRepo } from '../../db/foods'
+import { db } from '../../db/db'
 import { mealsRepo } from '../../db/meals'
 import { CloseIcon, DownIcon, PlusIcon, UpIcon } from '../shared/icons'
 import { MacroStripe } from '../shared/MacroBars'
@@ -254,7 +254,8 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
 /** Targets and default meals for one day type. */
 export function DayTypeEditor({ id }: { id: DayTypeId }) {
   const { data } = useLoad(async () => {
-    const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), foodsRepo.all()])
+    // All food records, so a typed-totals meal (its food is hidden from the library) still adds up.
+    const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), db.foods.toArray()])
     return { dayType, meals, foods: new Map(foods.map((f) => [f.id, f])) }
   }, [id])
   if (!data || data.dayType.id !== id) return null

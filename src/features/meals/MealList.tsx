@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { formatInt } from '../../core/format'
 import { mealTotals } from '../../core/meal'
 import { db } from '../../db/db'
+import { foodsRepo } from '../../db/foods'
 import { mealsRepo } from '../../db/meals'
 import { ChevronRight, PlusIcon } from '../shared/icons'
 import { MacroStripe } from '../shared/MacroBars'
@@ -62,27 +63,42 @@ export function MealEditPage() {
   const { id } = useParams()
   const navigate = useNavigate()
   const isNew = id === undefined
-  const { data } = useLoad(async () => (isNew ? null : ((await mealsRepo.get(id)) ?? null)), [id])
+  // The hidden food of a typed-totals meal loads with the meal, so the editor starts with its values.
+  const { data } = useLoad(async () => {
+    if (isNew) return null
+    const meal = await mealsRepo.get(id)
+    if (!meal) return null
+    const enteredFood = meal.entered && meal.items[0] ? await foodsRepo.get(meal.items[0].foodId) : undefined
+    return { meal, enteredFood }
+  }, [id])
+  const meal = data?.meal
 
   return (
     <>
       <PageHeader title={isNew ? 'New meal' : 'Edit meal'} back={{ to: '/plan/meals', label: 'Meals' }} />
       <div className="px-5 pt-4 pb-6">
-        {(isNew || data) && <MealEditor key={data?.id ?? 'new'} meal={data ?? undefined} onSaved={() => navigate('/plan/meals')} />}
+        {(isNew || meal) && (
+          <MealEditor
+            key={meal?.id ?? 'new'}
+            meal={meal}
+            enteredFood={data?.enteredFood}
+            onSaved={() => navigate('/plan/meals')}
+          />
+        )}
         {!isNew && data === null && <p className="text-muted">This meal no longer exists.</p>}
-        {data && (
+        {meal && (
           <Button variant="danger" className="mt-3 w-full" onClick={() => setConfirming(true)}>
             Delete meal
           </Button>
         )}
-        {data && confirming && (
+        {meal && confirming && (
           <ConfirmSheet
-            title={`Delete ${data.name}?`}
+            title={`Delete ${meal.name}?`}
             body="Past days keep what you ate. It is removed from your day types."
             confirmLabel="Delete"
             onClose={() => setConfirming(false)}
             onConfirm={async () => {
-              await mealsRepo.remove(data.id)
+              await mealsRepo.remove(meal.id)
               navigate('/plan/meals')
             }}
           />

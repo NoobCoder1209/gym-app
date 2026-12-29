@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { DayTypeId } from '../../core/types'
 import { dayTypesRepo } from '../../db/dayTypes'
+import { foodsRepo } from '../../db/foods'
 import { mealsRepo } from '../../db/meals'
 import { resetDb } from '../../test/db'
 import { DayTypeEditor } from './DayTypeEditor'
@@ -175,5 +176,24 @@ describe('DayTypeEditor clearing kcal', () => {
     await user.tab()
     expect(kcal).toHaveValue('2450')
     expect(screen.getByText(/Calculated from your macros/)).toBeInTheDocument()
+  })
+})
+
+describe('DayTypeEditor with a typed-totals meal', () => {
+  it('shows the typed kcal of the meal', async () => {
+    const meal = await mealsRepo.put({ name: 'Burger', items: [], entered: true })
+    const food = await foodsRepo.put({
+      name: 'Burger',
+      per100: { kcal: 725, protein: 40, carbs: 60, fat: 35, fibre: 5 },
+      per: 'g',
+      units: [{ label: 'portion', grams: 100 }],
+      source: 'manual',
+      mealId: meal.id,
+    })
+    await mealsRepo.put({ ...meal, items: [{ foodId: food.id, grams: 100 }] })
+    await dayTypesRepo.put({ ...(await dayTypesRepo.get('training')), mealIds: [meal.id] })
+    renderEditor('training')
+    const row = (await screen.findByText('Burger')).closest('li')!
+    expect(row).toHaveTextContent('725')
   })
 })

@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { parseAmount, parseNutrient } from '../../core/amount'
-import { kcalFromMacros } from '../../core/nutrition'
+import { newId } from '../../core/id'
 import { formatInt } from '../../core/format'
 import { defaultGrams, mealTotals } from '../../core/meal'
 import type { Food, Meal, Nutrients } from '../../core/types'
+import { db } from '../../db/db'
 import { foodsRepo } from '../../db/foods'
 import { mealsRepo } from '../../db/meals'
 import { foodName } from '../shared/foodText'
 import { CloseIcon, PlusIcon } from '../shared/icons'
 import { MacroFigures, StackedBar } from '../shared/MacroBars'
+import { kcalTextFromMacros } from '../shared/kcal'
 import { MACROS } from '../shared/macros'
 import { Button, Chip, Sheet, TextField } from '../shared/ui'
 import { useLoad } from '../shared/useLoad'
@@ -30,7 +32,10 @@ const EMPTY: Record<keyof Nutrients, string> = {
   fibre: '',
 }
 
-/** Typed totals: empty macros count as 0, kcal is required. Null when anything is invalid. */
+/**
+ * Typed totals: kcal is required, an empty macro counts as 0 (people often know kcal and protein
+ * only). Day targets are stricter: an empty target is invalid there. Null when anything is invalid.
+ */
 function parseTotals(v: Record<keyof Nutrients, string>): Nutrients | null {
   const out = {} as Nutrients
   for (const k of KEYS) {
@@ -45,33 +50,58 @@ function parseTotals(v: Record<keyof Nutrients, string>): Nutrients | null {
   return out
 }
 
+const round1 = (n: number) => Math.round(n * 10) / 10
+
+function totalsText(n: Nutrients): Record<keyof Nutrients, string> {
+  return {
+    kcal: String(Math.round(n.kcal)),
+    protein: String(round1(n.protein)),
+    carbs: String(round1(n.carbs)),
+    fat: String(round1(n.fat)),
+    fibre: String(round1(n.fibre)),
+  }
+}
+
 /** Grams as an editable string: whole numbers stay whole, otherwise one decimal. */
 const gramsText = (g: number) => String(Math.round(g * 10) / 10)
 
 /**
- * Build a meal from foods with a portion each. Totals update live as amounts change,
- * before anything is saved.
+ * Build a meal from foods with a portion each, or type its totals in. Totals update live as
+ * amounts change, before anything is saved.
+ *
+ * A typed-totals meal (`entered`) is stored as one 100 g item of a hidden food (`mealId` set)
+ * with a 100 g "portion" unit. `enteredFood` is that food, loaded by the page with the meal.
  */
-export function MealEditor({ meal, onSaved }: { meal?: Meal; onSaved?: (meal: Meal) => void }) {
+export function MealEditor({
+  meal,
+  enteredFood,
+  onSaved,
+}: {
+  meal?: Meal
+  enteredFood?: Food
+  onSaved?: (meal: Meal) => void
+}) {
   const [name, setName] = useState(meal?.name ?? '')
+  // A typed-totals meal has no real food rows; "Build from foods" starts with an empty list.
   const [rows, setRows] = useState<Row[]>(() =>
-    (meal?.items ?? []).map((i) => ({
-      key: ++rowKey,
-      foodId: i.foodId,
-      grams: gramsText(i.grams),
-    })),
+    meal?.entered
+      ? []
+      : (meal?.items ?? []).map((i) => ({
+          key: ++rowKey,
+          foodId: i.foodId,
+          grams: gramsText(i.grams),
+        })),
   )
   const [picking, setPicking] = useState(false)
   const [extraFoods, setExtraFoods] = useState<Food[]>([])
   const [saving, setSaving] = useState(false)
   const [mode, setMode] = useState<'foods' | 'totals'>(meal?.entered ? 'totals' : 'foods')
-  const [typed, setTyped] = useState(EMPTY)
+  const [typed, setTyped] = useState(() => (meal?.entered && enteredFood ? totalsText(enteredFood.per100) : EMPTY))
   // A saved meal's kcal was set on purpose; a new one follows its macros until kcal is typed.
-  const [kcalManual, setKcalManual] = useState(Boolean(meal?.entered))
-  const [typedReady, setTypedReady] = useState(!meal?.entered)
+  const [kcalManual, setKcalManual] = useState(Boolean(meal?.entered && enteredFood))
 
   // Foods referenced by the meal, including soft-deleted ones, so old meals still add up.
-  const ids = (meal?.items ?? []).map((i) => i.foodId)
+  const ids = meal?.entered ? [] : (meal?.items ?? []).map((i) => i.foodId)
   const { data: loaded } = useLoad(async () => {
     const found = await Promise.all(ids.map((id) => foodsRepo.get(id)))
     return found.filter((f): f is Food => f !== undefined)
@@ -83,45 +113,45 @@ export function MealEditor({ meal, onSaved }: { meal?: Meal; onSaved?: (meal: Me
     return m
   }, [loaded, extraFoods])
 
-  const enteredFood = meal?.entered ? loaded?.find((f) => f.id === meal.items[0]?.foodId) : undefined
-  useEffect(() => {
-    if (typedReady || !enteredFood) return
-    const p = enteredFood.per100
-    setTyped({
-      kcal: String(p.kcal),
-      protein: String(p.protein),
-      carbs: String(p.carbs),
-      fat: String(p.fat),
-      fibre: String(p.fibre),
-    })
-    setTypedReady(true)
-  }, [enteredFood, typedReady])
-
   function setTypedField(key: keyof Nutrients, value: string) {
+    // Typing kcal switches to manual. Clearing it goes back to calculated; the value is filled in
+    // when the field loses focus (filling it while the owner is still typing would fight them).
+    const manual = key === 'kcal' ? value.trim() !== '' : kcalManual
+    setKcalManual(manual)
     setTyped((t) => {
       const next = { ...t, [key]: value }
-      if (key === 'kcal' || kcalManual) return next
-      const macros = MACROS.map((m) => (next[m.key].trim() === '' ? 0 : parseNutrient(next[m.key])))
-      if (macros.some((n) => n === null)) return next
-      const [protein, carbs, fat, fibre] = macros as number[]
-      const kcal = Math.round(kcalFromMacros({ protein, carbs, fat, fibre }))
-      return { ...next, kcal: kcal > 0 ? String(kcal) : '' }
+      if (manual || key === 'kcal') return next
+      const auto = kcalTextFromMacros(next, 0)
+      return auto === null ? next : { ...next, kcal: auto }
     })
-    if (key === 'kcal') setKcalManual(value.trim() !== '')
   }
+
+  function fillKcalIfEmpty() {
+    if (kcalManual || typed.kcal.trim() !== '') return
+    const auto = kcalTextFromMacros(typed, 0)
+    if (auto) setTyped((t) => ({ ...t, kcal: auto }))
+  }
+
   const typedTotals = parseTotals(typed)
 
   const parsed = rows.map((r) => ({ ...r, value: parseAmount(r.grams) }))
-  const totals =
-    mode === 'totals'
-      ? (typedTotals ?? { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0 })
-      : mealTotals(
-          parsed.flatMap((r) => (r.value === null ? [] : [{ foodId: r.foodId, grams: r.value }])),
-          foods,
-        )
+  const builtTotals = mealTotals(
+    parsed.flatMap((r) => (r.value === null ? [] : [{ foodId: r.foodId, grams: r.value }])),
+    foods,
+  )
+  const totals = mode === 'totals' ? (typedTotals ?? { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0 }) : builtTotals
   const valid =
-    name.trim() !== '' &&
-    (mode === 'totals' ? typedTotals !== null && typedReady : parsed.every((r) => r.value !== null))
+    name.trim() !== '' && (mode === 'totals' ? typedTotals !== null : parsed.every((r) => r.value !== null))
+
+  function switchMode(next: 'foods' | 'totals') {
+    if (next === mode) return
+    if (next === 'totals' && rows.length > 0) {
+      // Start from what the foods add up to; kcal is the foods' own kcal, so it is kept as set.
+      setTyped(totalsText(builtTotals))
+      setKcalManual(true)
+    }
+    setMode(next)
+  }
 
   function add(food: Food) {
     setExtraFoods((fs) => [...fs, food])
@@ -142,28 +172,30 @@ export function MealEditor({ meal, onSaved }: { meal?: Meal; onSaved?: (meal: Me
     if (!valid || saving) return
     setSaving(true)
     try {
-      if (mode === 'totals') {
-        const food = await foodsRepo.put({
-          ...(enteredFood ? { id: enteredFood.id } : {}),
+      const mealId = meal?.id ?? newId()
+      const saved = await db.transaction('rw', db.foods, db.meals, db.dayTypes, async () => {
+        if (mode === 'totals') {
+          // Keep any fields the editor does not show, and bring the food back if it was deleted.
+          const { deletedAt: _deleted, ...existing } = enteredFood ?? ({} as Partial<Food>)
+          void _deleted
+          const food = await foodsRepo.put({
+            source: 'manual',
+            ...existing,
+            name: name.trim(),
+            per: 'g',
+            per100: typedTotals!,
+            units: [{ label: 'portion', grams: PORTION }],
+            mealId,
+          })
+          return mealsRepo.put({ id: mealId, name: name.trim(), items: [{ foodId: food.id, grams: PORTION }], entered: true })
+        }
+        // Built from foods: a former typed-totals meal no longer needs its hidden food.
+        if (meal?.entered && enteredFood && enteredFood.deletedAt === undefined) await foodsRepo.remove(enteredFood.id)
+        return mealsRepo.put({
+          id: mealId,
           name: name.trim(),
-          per: 'g',
-          per100: typedTotals!,
-          units: [{ label: 'portion', grams: PORTION }],
-          source: 'manual',
+          items: parsed.map((r) => ({ foodId: r.foodId, grams: r.value! })),
         })
-        const saved = await mealsRepo.put({
-          ...(meal ? { id: meal.id } : {}),
-          name: name.trim(),
-          items: [{ foodId: food.id, grams: PORTION }],
-          entered: true,
-        })
-        onSaved?.(saved)
-        return
-      }
-      const saved = await mealsRepo.put({
-        ...(meal ? { id: meal.id } : {}),
-        name: name.trim(),
-        items: parsed.map((r) => ({ foodId: r.foodId, grams: r.value! })),
       })
       onSaved?.(saved)
     } finally {
@@ -197,10 +229,10 @@ export function MealEditor({ meal, onSaved }: { meal?: Meal; onSaved?: (meal: Me
       </div>
 
       <div className="flex gap-2" role="group" aria-label="How to set the totals">
-        <Chip on={mode === 'foods'} onClick={() => setMode('foods')}>
+        <Chip on={mode === 'foods'} onClick={() => switchMode('foods')}>
           Build from foods
         </Chip>
-        <Chip on={mode === 'totals'} onClick={() => setMode('totals')}>
+        <Chip on={mode === 'totals'} onClick={() => switchMode('totals')}>
           Enter totals
         </Chip>
       </div>
@@ -220,6 +252,7 @@ export function MealEditor({ meal, onSaved }: { meal?: Meal; onSaved?: (meal: Me
                   placeholder={m ? '0' : 'Filled from macros'}
                   value={typed[k]}
                   onChange={(e) => setTypedField(k, e.target.value)}
+                  onBlur={k === 'kcal' ? fillKcalIfEmpty : undefined}
                   className={m ? '' : 'col-span-2'}
                 />
               )
@@ -228,6 +261,11 @@ export function MealEditor({ meal, onSaved }: { meal?: Meal; onSaved?: (meal: Me
           <p className="mt-2 text-[12px] text-muted">
             For the whole meal, as one portion. kcal fills in from the macros unless you type your own.
           </p>
+          {rows.length > 0 && (
+            <p className="mt-2 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-2.5 text-[13px]">
+              Saving replaces the foods in this meal.
+            </p>
+          )}
         </div>
       ) : (
         <div>

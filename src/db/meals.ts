@@ -20,11 +20,16 @@ export const mealsRepo = {
     return (await db.meals.toArray()).filter((m) => m.deletedAt === undefined)
   },
 
-  /** Soft-deletes the meal and removes it from every day type's default meals. */
+  /**
+   * Soft-deletes the meal, removes it from every day type's default meals, and soft-deletes the
+   * hidden food behind a typed-totals meal.
+   */
   async remove(id: string): Promise<void> {
-    await db.transaction('rw', db.meals, db.dayTypes, async () => {
+    await db.transaction('rw', db.meals, db.dayTypes, db.foods, async () => {
       const now = Date.now()
       await db.meals.update(id, { deletedAt: now, updatedAt: now })
+      const own = (await db.foods.toArray()).filter((f) => f.mealId === id && f.deletedAt === undefined)
+      for (const f of own) await db.foods.update(f.id, { deletedAt: now, updatedAt: now })
       const dayTypes = await db.dayTypes.toArray()
       for (const d of dayTypes) {
         if (d.mealIds.includes(id)) {

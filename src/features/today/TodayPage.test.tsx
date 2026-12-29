@@ -325,3 +325,20 @@ describe('PortionSheet details', () => {
     expect(screen.getByText('Nothing more fits today').closest('button')).toBeNull()
   })
 })
+
+describe('PortionSheet for a typed-totals meal food', () => {
+  it('offers the portion unit', () => {
+    const food: Food = {
+      id: 'burger',
+      name: 'Burger',
+      per100: nutrients(725, 40, 60, 35, 5),
+      per: 'g',
+      units: [{ label: 'portion', grams: 100 }],
+      source: 'manual',
+      mealId: 'm1',
+      updatedAt: 0,
+    }
+    render(<PortionSheet food={food} kcalLeftNow={980} onConfirm={() => {}} onClose={() => {}} />)
+    expect(screen.getByRole('button', { name: 'portion 100 g' })).toBeInTheDocument()
+  })
+})
