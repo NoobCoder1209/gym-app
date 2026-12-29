@@ -145,3 +145,52 @@ describe('meal and food deletion', () => {
     expect(await foodsRepo.all()).toHaveLength(0)
   })
 })
+
+describe('MealEditor with totals typed in', () => {
+  it('saves a meal from typed totals, with kcal filled from the macros', async () => {
+    const user = userEvent.setup()
+    const onSaved = renderEditor()
+    await user.type(screen.getByLabelText('Name'), 'Restaurant burger')
+    await user.click(screen.getByRole('button', { name: 'Enter totals' }))
+    await user.type(screen.getByLabelText('Protein'), '40')
+    await user.type(screen.getByLabelText('Carbs'), '60')
+    await user.type(screen.getByLabelText('Fat'), '35')
+    await user.type(screen.getByLabelText('Fibre'), '5')
+    // 40*4 + 60*4 + 35*9 + 5*2
+    expect(screen.getByLabelText('kcal')).toHaveValue('725')
+    await user.click(screen.getByRole('button', { name: 'Save meal' }))
+
+    expect(onSaved).toHaveBeenCalledTimes(1)
+    const meal = onSaved.mock.calls[0][0]
+    expect(meal.entered).toBe(true)
+    expect(meal.items).toHaveLength(1)
+    const food = await foodsRepo.get(meal.items[0].foodId)
+    expect(food?.name).toBe('Restaurant burger')
+    expect(food?.per100).toEqual({ kcal: 725, protein: 40, carbs: 60, fat: 35, fibre: 5 })
+    expect(food?.units).toEqual([{ label: 'portion', grams: 100 }])
+    expect(meal.items[0].grams).toBe(100)
+  })
+
+  it('opens a typed-totals meal with its values and updates the same food on save', async () => {
+    const user = userEvent.setup()
+    const food = await seedFood('Pizza', nutrients(900, 35, 100, 38, 6))
+    await foodsRepo.put({ ...food, units: [{ label: 'portion', grams: 100 }] })
+    const meal = await mealsRepo.put({ name: 'Pizza', items: [{ foodId: food.id, grams: 100 }], entered: true })
+    const onSaved = vi.fn()
+    render(
+      <MemoryRouter>
+        <MealEditor meal={meal} onSaved={onSaved} />
+      </MemoryRouter>,
+    )
+    await screen.findByDisplayValue('900')
+    expect(screen.getByLabelText('kcal')).toHaveValue('900')
+    const fat = screen.getByLabelText('Fat')
+    await user.clear(fat)
+    await user.type(fat, '30')
+    await user.click(screen.getByRole('button', { name: 'Save meal' }))
+    const saved = onSaved.mock.calls[0][0]
+    expect(saved.items[0].foodId).toBe(food.id)
+    // kcal stays as stored (it was set, not calculated)
+    expect((await foodsRepo.get(food.id))?.per100).toEqual({ kcal: 900, protein: 35, carbs: 100, fat: 30, fibre: 6 })
+  })
+})

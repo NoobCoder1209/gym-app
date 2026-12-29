@@ -25,7 +25,15 @@ export type Food = {
 
 export type MealItem = { foodId: string; grams: number }
 
-export type Meal = { id: string; name: string; items: MealItem[]; updatedAt: number; deletedAt?: number }
+export type Meal = {
+  id: string
+  name: string
+  items: MealItem[]
+  updatedAt: number
+  deletedAt?: number
+  /** Totals typed in by the owner: one item, a same-named food with a 100 g "portion". */
+  entered?: true
+}
 
 export type DayTypeId = 'training' | 'rest'
 
