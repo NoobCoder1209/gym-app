@@ -18,6 +18,26 @@ async function fillRice(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('FoodForm', () => {
+  it('fills kcal from the macros when kcal is left to the app', async () => {
+    const user = userEvent.setup()
+    render(<FoodForm onSaved={vi.fn()} />)
+    await user.type(screen.getByLabelText('Protein'), '10')
+    await user.type(screen.getByLabelText('Carbs'), '20')
+    await user.type(screen.getByLabelText('Fat'), '5')
+    await user.type(screen.getByLabelText('Fibre'), '2')
+    // 10*4 + 20*4 + 5*9 + 2*2
+    expect(screen.getByLabelText('kcal')).toHaveValue('169')
+  })
+
+  it('keeps the label kcal of a scanned food', async () => {
+    const user = userEvent.setup()
+    render(<FoodForm initial={{ name: 'Oats', per100: { kcal: 389, protein: 13, carbs: 60, fat: 7, fibre: 10 } }} onSaved={vi.fn()} />)
+    const fat = screen.getByLabelText('Fat')
+    await user.clear(fat)
+    await user.type(fat, '8')
+    expect(screen.getByLabelText('kcal')).toHaveValue('389')
+  })
+
   it('saves decimal-comma values and calls onSaved', async () => {
     const user = userEvent.setup()
     const onSaved = vi.fn<(f: Food) => void>()
@@ -112,5 +132,32 @@ describe('FoodForm', () => {
     await user.click(screen.getByRole('button', { name: 'Save food' }))
     expect(onSaved.mock.calls[0][0].id).toBe(existing.id)
     expect((await foodsRepo.all()).map((f) => f.name)).toEqual(['White rice'])
+  })
+})
+
+describe('FoodForm kcal from macros', () => {
+  it('fills kcal once when a scanned product has macros but no energy value', () => {
+    render(
+      <FoodForm
+        initial={{ name: 'Bread', per100: { kcal: 0, protein: 9, carbs: 49, fat: 3, fibre: 3 }, per: 'g', units: [], source: 'off', incomplete: true }}
+        onSaved={() => {}}
+      />,
+    )
+    // 9*4 + 49*4 + 3*9 + 3*2
+    expect(screen.getByLabelText('kcal')).toHaveValue('265')
+  })
+
+  it('goes back to calculated kcal after kcal is cleared', async () => {
+    const user = userEvent.setup()
+    render(<FoodForm initial={{ name: 'Oats', per100: { kcal: 389, protein: 13, carbs: 60, fat: 7, fibre: 10 } }} onSaved={() => {}} />)
+    const kcal = screen.getByLabelText('kcal')
+    await user.clear(kcal)
+    await user.tab()
+    // 13*4 + 60*4 + 7*9 + 10*2
+    expect(kcal).toHaveValue('375')
+    const fat = screen.getByLabelText('Fat')
+    await user.clear(fat)
+    await user.type(fat, '8')
+    expect(kcal).toHaveValue('384')
   })
 })

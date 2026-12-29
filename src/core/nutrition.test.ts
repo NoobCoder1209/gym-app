@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayTotals, maxGramsThatFit, nutrientsFor, remaining, sumNutrients, ZERO } from './nutrition'
+import { dayTotals, kcalFromMacros, maxGramsThatFit, nutrientsFor, remaining, sumNutrients, ZERO } from './nutrition'
 import type { DayLog, LogEntry, Nutrients } from './types'
 
 const n = (kcal: number, rest: Partial<Nutrients> = {}): Nutrients => ({ ...ZERO, kcal, ...rest })
@@ -85,5 +85,12 @@ describe('maxGramsThatFit', () => {
 
   it('returns Infinity for a zero-kcal food when budget is left', () => {
     expect(maxGramsThatFit(n(0), 980)).toBe(Infinity)
+  })
+})
+
+describe('kcalFromMacros', () => {
+  it('uses 4 kcal/g protein and carbs, 9 fat, 2 fibre (EU labelling)', () => {
+    expect(kcalFromMacros({ protein: 160, carbs: 280, fat: 70, fibre: 30 })).toBe(2450)
+    expect(kcalFromMacros({ protein: 0, carbs: 0, fat: 0, fibre: 0 })).toBe(0)
   })
 })

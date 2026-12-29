@@ -26,8 +26,9 @@ async function seedTrainingMeals(meals: [string, number][]) {
     const food = await seedFood(`${name} food`, nutrients(kcal, 10, 20, 5, 2))
     ids.push((await mealsRepo.put({ name, items: [{ foodId: food.id, grams: 100 }] })).id)
   }
+  // The numbers in these tests are worked out against a 2,400 kcal target, set by hand.
   const training = await dayTypesRepo.get('training')
-  await dayTypesRepo.put({ ...training, mealIds: ids })
+  await dayTypesRepo.put({ ...training, targets: { ...training.targets, kcal: 2400 }, kcalManual: true, mealIds: ids })
 }
 
 function renderToday() {
@@ -146,7 +147,7 @@ describe('TodayPage', () => {
 
     expect(await screen.findByRole('checkbox', { name: 'Soup' })).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'Breakfast' })).not.toBeInTheDocument()
-    expect(screen.getByTestId('hero')).toHaveTextContent('2,100 kcal left')
+    expect(screen.getByTestId('hero')).toHaveTextContent('2,150 kcal left')
   })
 })
 
@@ -323,5 +324,29 @@ describe('PortionSheet details', () => {
   it('shows plain text, not a button, when nothing fits', () => {
     render(<PortionSheet food={food()} kcalLeftNow={0} onConfirm={() => {}} onClose={() => {}} />)
     expect(screen.getByText('Nothing more fits today').closest('button')).toBeNull()
+  })
+})
+
+describe('PortionSheet for a typed-totals meal food', () => {
+  it('offers the portion unit', () => {
+    const food: Food = {
+      id: 'burger',
+      name: 'Burger',
+      per100: nutrients(725, 40, 60, 35, 5),
+      per: 'g',
+      units: [{ label: 'portion', grams: 100 }],
+      source: 'manual',
+      mealId: 'm1',
+      updatedAt: 0,
+    }
+    render(<PortionSheet food={food} kcalLeftNow={980} onConfirm={() => {}} onClose={() => {}} />)
+    expect(screen.getByRole('button', { name: 'portion 100 g' })).toBeInTheDocument()
+  })
+})
+
+describe('TodayPage on a fresh install', () => {
+  it('uses the default training target, which matches its macros', async () => {
+    renderToday()
+    expect(await screen.findByTestId('hero')).toHaveTextContent('2,450 kcal left')
   })
 })

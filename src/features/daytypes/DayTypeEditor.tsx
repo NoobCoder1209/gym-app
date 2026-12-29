@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { parseAmount, parseNutrient } from '../../core/amount'
 import { formatInt } from '../../core/format'
 import { mealTotals } from '../../core/meal'
+import { kcalFromMacros } from '../../core/nutrition'
 import type { DayType, DayTypeId, Food, Meal, Nutrients } from '../../core/types'
 import { dayTypesRepo } from '../../db/dayTypes'
-import { foodsRepo } from '../../db/foods'
+import { db } from '../../db/db'
 import { mealsRepo } from '../../db/meals'
 import { CloseIcon, DownIcon, PlusIcon, UpIcon } from '../shared/icons'
 import { MacroStripe } from '../shared/MacroBars'
@@ -17,6 +18,17 @@ const FIELDS: { key: keyof Nutrients; label: string; dot?: string }[] = [
   ...MACROS.map((m) => ({ key: m.key, label: m.label, dot: m.color })),
 ]
 
+/**
+ * kcal implied by the macro fields, or null if any macro does not parse. Unlike foods and typed
+ * meal totals, an empty macro target is not 0 here: a target must be set on purpose.
+ */
+function macroKcalOf(t: Record<keyof Nutrients, string>): number | null {
+  const macros = MACROS.map((m) => parseNutrient(t[m.key]))
+  if (macros.some((n) => n === null)) return null
+  const [protein, carbs, fat, fibre] = macros as number[]
+  return Math.round(kcalFromMacros({ protein, carbs, fat, fibre }))
+}
+
 function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; foods: Map<string, Food> }) {
   const [targets, setTargets] = useState<Record<keyof Nutrients, string>>(() => ({
     kcal: String(dayType.targets.kcal),
@@ -25,6 +37,13 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
     fat: String(dayType.targets.fat),
     fibre: String(dayType.targets.fibre),
   }))
+  // kcal follows the macros unless the owner set one. Records saved before the `kcalManual` flag
+  // existed count as set by hand when their kcal differs from the macros, so nothing is
+  // overwritten silently. Such records show their kcal plus a "Use X" button.
+  const [kcalManual, setKcalManual] = useState(() => {
+    const calc = macroKcalOf(targets)
+    return dayType.kcalManual ?? (calc !== null && calc !== dayType.targets.kcal)
+  })
   const live = useMemo(() => new Map(meals.map((m) => [m.id, m])), [meals])
   const [mealIds, setMealIds] = useState(() => dayType.mealIds.filter((id) => live.has(id)))
   const [adding, setAdding] = useState(false)
@@ -44,7 +63,28 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
     if (n === null) invalid.add(f.key)
     else parsed[f.key] = n
   }
-  const macroKcal = invalid.size ? null : parsed.protein * 4 + parsed.carbs * 4 + parsed.fat * 9
+  const macroKcal = macroKcalOf(targets)
+
+  function setField(key: keyof Nutrients, value: string) {
+    // Typing kcal switches to manual. Clearing it goes back to calculated; the value is filled in
+    // when the field loses focus (filling it while the owner is still typing would fight them).
+    const manual = key === 'kcal' ? value.trim() !== '' : kcalManual
+    setKcalManual(manual)
+    edit(() =>
+      setTargets((t) => {
+        const next = { ...t, [key]: value }
+        if (manual || key === 'kcal') return next
+        const auto = macroKcalOf(next)
+        return auto === null ? next : { ...next, kcal: String(auto) }
+      }),
+    )
+  }
+
+  function fillKcalIfEmpty() {
+    if (kcalManual || targets.kcal.trim() !== '') return
+    const auto = macroKcalOf(targets)
+    if (auto !== null) setTargets((t) => ({ ...t, kcal: String(auto) }))
+  }
 
   const edit = (fn: () => void) => {
     fn()
@@ -64,7 +104,9 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
   async function save() {
     if (invalid.size) return
     setStatus('saving')
-    await dayTypesRepo.put({ ...dayType, targets: parsed, mealIds })
+    const { kcalManual: _old, ...rest } = dayType
+    void _old
+    await dayTypesRepo.put({ ...rest, targets: parsed, mealIds, ...(kcalManual ? { kcalManual: true as const } : {}) })
     setStatus('saved')
   }
 
@@ -84,15 +126,36 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
               inputMode="decimal"
               invalid={invalid.has(f.key)}
               value={targets[f.key]}
-              onChange={(e) => edit(() => setTargets((t) => ({ ...t, [f.key]: e.target.value })))}
+              onChange={(e) => setField(f.key, e.target.value)}
+              onBlur={f.key === 'kcal' ? fillKcalIfEmpty : undefined}
               className={f.key === 'kcal' ? 'col-span-2' : ''}
             />
           ))}
         </div>
-        {macroKcal !== null && (
+        {!kcalManual && macroKcal === null ? (
+          <p className="mt-2 text-[12px] text-muted">Fill in every macro to calculate kcal.</p>
+        ) : !kcalManual ? (
           <p className="mt-2 text-[12px] text-muted">
-            Protein, carbs and fat add up to {formatInt(macroKcal)} kcal.
+            Calculated from your macros: 4 kcal per gram of protein and carbs, 9 for fat, 2 for fibre. Type a kcal to set
+            it yourself.
           </p>
+        ) : (
+          macroKcal !== null &&
+          macroKcal !== parsed.kcal && (
+            <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-muted">
+              <span>Your macros add up to {formatInt(macroKcal)} kcal.</span>
+              <button
+                type="button"
+                className="min-h-11 rounded-lg px-3 font-semibold text-accent"
+                onClick={() => {
+                  setKcalManual(false)
+                  edit(() => setTargets((t) => ({ ...t, kcal: String(macroKcal) })))
+                }}
+              >
+                Use {formatInt(macroKcal)}
+              </button>
+            </div>
+          )
         )}
       </section>
 
@@ -191,7 +254,8 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
 /** Targets and default meals for one day type. */
 export function DayTypeEditor({ id }: { id: DayTypeId }) {
   const { data } = useLoad(async () => {
-    const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), foodsRepo.all()])
+    // All food records, so a typed-totals meal (its food is hidden from the library) still adds up.
+    const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), db.foods.toArray()])
     return { dayType, meals, foods: new Map(foods.map((f) => [f.id, f])) }
   }, [id])
   if (!data || data.dayType.id !== id) return null

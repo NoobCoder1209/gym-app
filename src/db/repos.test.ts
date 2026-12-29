@@ -107,20 +107,27 @@ describe('dayTypesRepo', () => {
   it('seeds rest defaults on an empty database', async () => {
     const rest = await dayTypesRepo.get('rest')
     expect(rest.id).toBe('rest')
-    expect(rest.targets).toEqual({ kcal: 2100, protein: 160, carbs: 205, fat: 70, fibre: 30 })
+    expect(rest.targets).toEqual({ kcal: 2150, protein: 160, carbs: 205, fat: 70, fibre: 30 })
     expect(rest.mealIds).toEqual([])
+  })
+
+  it('seeds defaults whose kcal matches the macros (4/4/9/2)', async () => {
+    for (const id of ['training', 'rest'] as const) {
+      const t = (await dayTypesRepo.get(id)).targets
+      expect(t.kcal).toBe(t.protein * 4 + t.carbs * 4 + t.fat * 9 + t.fibre * 2)
+    }
   })
 
   it('seeds training defaults on an empty database', async () => {
     const training = await dayTypesRepo.get('training')
-    expect(training.targets).toEqual({ kcal: 2400, protein: 160, carbs: 280, fat: 70, fibre: 30 })
+    expect(training.targets).toEqual({ kcal: 2450, protein: 160, carbs: 280, fat: 70, fibre: 30 })
   })
 
   it('persists edits', async () => {
     const rest = await dayTypesRepo.get('rest')
     await dayTypesRepo.put({ ...rest, targets: { ...rest.targets, kcal: 2000 } })
     expect((await dayTypesRepo.get('rest')).targets.kcal).toBe(2000)
-    expect((await dayTypesRepo.get('training')).targets.kcal).toBe(2400)
+    expect((await dayTypesRepo.get('training')).targets.kcal).toBe(2450)
   })
 })
 

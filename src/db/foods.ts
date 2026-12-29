@@ -5,7 +5,8 @@ import { db } from './db'
 
 export type FoodInput = Omit<Food, 'id' | 'updatedAt'> & { id?: string }
 
-const live = (f: Food) => f.deletedAt === undefined
+/** In the library: not deleted, and not the hidden food behind a typed-totals meal. */
+const live = (f: Food) => f.deletedAt === undefined && f.mealId === undefined
 
 export const foodsRepo = {
   async put(input: FoodInput): Promise<Food> {

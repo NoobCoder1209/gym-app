@@ -110,6 +110,9 @@ describe('backup validation', () => {
     ['an item without itemId', (b) => delete (b.dayLogs[0].entries[0].items[0] as Partial<B['dayLogs'][0]['entries'][0]['items'][0]>).itemId],
     ['an item of 0 g', (b) => (b.dayLogs[0].entries[0].items[0].grams = 0)],
     ['an item with bad per100', (b) => (b.dayLogs[0].entries[0].items[0].per100.carbs = -2)],
+    ['kcalManual that is not true', (b) => ((b.dayTypes[0] as Record<string, unknown>).kcalManual = 'yes')],
+    ['entered that is not true', (b) => ((b.meals[0] as Record<string, unknown>).entered = false)],
+    ['a mealId that is not text', (b) => ((b.foods[0] as Record<string, unknown>).mealId = 5)],
   ])('rejects %s and changes nothing', async (_label, mutate) => {
     await seed()
     const before = await snapshot()
@@ -127,5 +130,20 @@ describe('backup validation', () => {
     await expect(restoreBackup(backup)).rejects.toThrow()
     vi.restoreAllMocks()
     expect(await snapshot()).toEqual(before)
+  })
+})
+
+describe('backup of typed-totals meals and hand-set kcal', () => {
+  it('keeps entered, mealId and kcalManual through a round-trip', async () => {
+    const meal = await mealsRepo.put({ name: 'Burger', items: [], entered: true })
+    const food = await seedFood('Burger', nutrients(725), { mealId: meal.id, units: [{ label: 'portion', grams: 100 }] })
+    await mealsRepo.put({ ...meal, items: [{ foodId: food.id, grams: 100 }] })
+    await dayTypesRepo.put({ ...(await dayTypesRepo.get('rest')), kcalManual: true })
+    const blob = await exportAll()
+    await resetDb()
+    await importAll(blob)
+    expect((await mealsRepo.get(meal.id))?.entered).toBe(true)
+    expect((await foodsRepo.get(food.id))?.mealId).toBe(meal.id)
+    expect((await dayTypesRepo.get('rest')).kcalManual).toBe(true)
   })
 })
