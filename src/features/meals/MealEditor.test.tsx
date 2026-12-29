@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -162,7 +162,7 @@ describe('MealEditor with totals typed in', () => {
     expect(screen.getByLabelText('kcal')).toHaveValue('725')
     await user.click(screen.getByRole('button', { name: 'Save meal' }))
 
-    expect(onSaved).toHaveBeenCalledTimes(1)
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
     const meal = onSaved.mock.calls[0][0]
     expect(meal.entered).toBe(true)
     expect(meal.items).toHaveLength(1)
@@ -194,6 +194,7 @@ describe('MealEditor with totals typed in', () => {
     await user.clear(fat)
     await user.type(fat, '30')
     await user.click(screen.getByRole('button', { name: 'Save meal' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
     const saved = onSaved.mock.calls[0][0]
     expect(saved.items[0].foodId).toBe(food.id)
     // kcal stays as stored (it was set, not calculated)
@@ -215,6 +216,7 @@ describe('typed-totals meals stay out of the food library', () => {
     await user.type(screen.getByLabelText('Fat'), '35')
     await user.type(screen.getByLabelText('Fibre'), '5')
     await user.click(screen.getByRole('button', { name: 'Save meal' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
     return onSaved.mock.calls[0][0] as import('../../core/types').Meal
   }
 
@@ -316,6 +318,7 @@ describe('MealEditor switching modes', () => {
     expect(screen.queryByLabelText('Pizza amount')).not.toBeInTheDocument()
     await addFood(user, 'Rice', '200')
     await user.click(screen.getByRole('button', { name: 'Save meal' }))
+    await waitFor(() => expect(onSaved).toHaveBeenCalledTimes(1))
     const saved = onSaved.mock.calls[0][0]
     expect(saved.entered).toBeUndefined()
     expect(saved.items.map((i: { grams: number }) => i.grams)).toEqual([200])
