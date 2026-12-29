@@ -152,3 +152,12 @@ describe('updatedAt', () => {
     expect((await dayLogsRepo.get('2026-12-29'))?.updatedAt).toBe(2_000)
   })
 })
+
+describe('barcode normalisation', () => {
+  it('stores UPC-A as EAN-13 and finds it by either form', async () => {
+    const saved = await foodsRepo.put({ ...rice, barcode: '012345678905' })
+    expect(saved.barcode).toBe('0012345678905')
+    expect((await foodsRepo.byBarcode('0012345678905'))?.id).toBe(saved.id)
+    expect((await foodsRepo.byBarcode('012345678905'))?.id).toBe(saved.id)
+  })
+})

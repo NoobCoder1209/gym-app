@@ -1,0 +1,21 @@
+{
+  "code": "3800123456789",
+  "status": 1,
+  "status_verbose": "product found",
+  "product": {
+    "product_name": "Овесени ядки",
+    "product_name_en": "Rolled oats",
+    "product_name_bg": "Овесени ядки",
+    "quantity": "500 g",
+    "product_quantity_unit": "g",
+    "serving_quantity": 40,
+    "nutriments": {
+      "energy-kcal_100g": 389,
+      "energy-kj_100g": 1628,
+      "proteins_100g": 13,
+      "carbohydrates_100g": 60,
+      "fat_100g": 7,
+      "fiber_100g": 10
+    }
+  }
+}
