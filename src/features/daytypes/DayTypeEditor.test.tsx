@@ -19,6 +19,33 @@ function renderEditor(id: DayTypeId) {
 }
 
 describe('DayTypeEditor', () => {
+  it('recalculates kcal from the macros while kcal has not been typed by hand', async () => {
+    const user = userEvent.setup()
+    renderEditor('training')
+    const protein = await screen.findByLabelText('Protein')
+    await screen.findByDisplayValue('2400')
+    await user.clear(protein)
+    await user.type(protein, '200')
+    // 200*4 + 280*4 + 70*9 + 30*2
+    expect(screen.getByLabelText('kcal')).toHaveValue('2610')
+    expect(screen.getByText(/Calculated from your macros/)).toBeInTheDocument()
+  })
+
+  it('keeps a kcal typed by hand and offers the calculated value', async () => {
+    const user = userEvent.setup()
+    renderEditor('training')
+    const kcal = await screen.findByLabelText('kcal')
+    await screen.findByDisplayValue('2400')
+    await user.clear(kcal)
+    await user.type(kcal, '2500')
+    const fat = screen.getByLabelText('Fat')
+    await user.clear(fat)
+    await user.type(fat, '80')
+    expect(kcal).toHaveValue('2500')
+    await user.click(screen.getByRole('button', { name: /Use 2,540/ }))
+    expect(kcal).toHaveValue('2540')
+  })
+
   it('shows each day type with its own targets', async () => {
     const { unmount } = renderEditor('training')
     expect(await screen.findByDisplayValue('2400')).toBeInTheDocument()

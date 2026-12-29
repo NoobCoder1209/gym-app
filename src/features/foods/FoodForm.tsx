@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { parseAmount, parseNutrient } from '../../core/amount'
+import { kcalFromMacros } from '../../core/nutrition'
 import type { FoodDraft } from '../../core/off'
 import type { Food, Nutrients } from '../../core/types'
 import { foodsRepo } from '../../db/foods'
@@ -50,7 +51,25 @@ export function FoodForm({
   const [units, setUnits] = useState<UnitRow[]>(() =>
     (initial?.units ?? []).map((u) => ({ key: ++unitKey, label: u.label, grams: String(u.grams) })),
   )
+  // A label's kcal (scanned or edited food) is kept; a new food gets kcal from its macros
+  // until the owner types one.
+  const [kcalManual, setKcalManual] = useState(initial?.per100?.kcal !== undefined)
   const [saving, setSaving] = useState(false)
+
+  function setField(key: keyof Nutrients, value: string) {
+    setValues((v) => {
+      const next = { ...v, [key]: value }
+      if (key === 'kcal' || kcalManual) return next
+      const macros = (['protein', 'carbs', 'fat', 'fibre'] as const).map((k) =>
+        next[k].trim() === '' ? 0 : parseNutrient(next[k]),
+      )
+      if (macros.some((n) => n === null)) return next
+      const [protein, carbs, fat, fibre] = macros as number[]
+      const kcal = Math.round(kcalFromMacros({ protein, carbs, fat, fibre }) * 10) / 10
+      return { ...next, kcal: kcal > 0 ? String(kcal) : '' }
+    })
+    if (key === 'kcal') setKcalManual(value.trim() !== '')
+  }
 
   const parsed = useMemo(() => {
     const per100 = {} as Nutrients
@@ -144,10 +163,10 @@ export function FoodForm({
             dot={f.dot}
             suffix={f.key === 'kcal' ? undefined : 'g'}
             inputMode="decimal"
-            placeholder={f.key === 'kcal' ? 'Required' : '0'}
+            placeholder={f.key === 'kcal' ? 'From the label, or filled from macros' : '0'}
             invalid={parsed.invalid.has(f.key) && values[f.key] !== ''}
             value={values[f.key]}
-            onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+            onChange={(e) => setField(f.key, e.target.value)}
             className={f.key === 'kcal' ? 'col-span-2' : ''}
           />
         ))}

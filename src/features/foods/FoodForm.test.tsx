@@ -18,6 +18,26 @@ async function fillRice(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('FoodForm', () => {
+  it('fills kcal from the macros when kcal is left to the app', async () => {
+    const user = userEvent.setup()
+    render(<FoodForm onSaved={vi.fn()} />)
+    await user.type(screen.getByLabelText('Protein'), '10')
+    await user.type(screen.getByLabelText('Carbs'), '20')
+    await user.type(screen.getByLabelText('Fat'), '5')
+    await user.type(screen.getByLabelText('Fibre'), '2')
+    // 10*4 + 20*4 + 5*9 + 2*2
+    expect(screen.getByLabelText('kcal')).toHaveValue('169')
+  })
+
+  it('keeps the label kcal of a scanned food', async () => {
+    const user = userEvent.setup()
+    render(<FoodForm initial={{ name: 'Oats', per100: { kcal: 389, protein: 13, carbs: 60, fat: 7, fibre: 10 } }} onSaved={vi.fn()} />)
+    const fat = screen.getByLabelText('Fat')
+    await user.clear(fat)
+    await user.type(fat, '8')
+    expect(screen.getByLabelText('kcal')).toHaveValue('389')
+  })
+
   it('saves decimal-comma values and calls onSaved', async () => {
     const user = userEvent.setup()
     const onSaved = vi.fn<(f: Food) => void>()

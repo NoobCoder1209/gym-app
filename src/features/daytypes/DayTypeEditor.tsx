@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { parseAmount, parseNutrient } from '../../core/amount'
 import { formatInt } from '../../core/format'
 import { mealTotals } from '../../core/meal'
+import { kcalFromMacros } from '../../core/nutrition'
 import type { DayType, DayTypeId, Food, Meal, Nutrients } from '../../core/types'
 import { dayTypesRepo } from '../../db/dayTypes'
 import { foodsRepo } from '../../db/foods'
@@ -27,6 +28,8 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
   }))
   const live = useMemo(() => new Map(meals.map((m) => [m.id, m])), [meals])
   const [mealIds, setMealIds] = useState(() => dayType.mealIds.filter((id) => live.has(id)))
+  // kcal follows the macros until the owner types a kcal of their own.
+  const [kcalManual, setKcalManual] = useState(false)
   const [adding, setAdding] = useState(false)
   const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
 
@@ -44,7 +47,21 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
     if (n === null) invalid.add(f.key)
     else parsed[f.key] = n
   }
-  const macroKcal = invalid.size ? null : parsed.protein * 4 + parsed.carbs * 4 + parsed.fat * 9
+  const macroKcal = MACROS.some((m) => invalid.has(m.key)) ? null : Math.round(kcalFromMacros(parsed))
+
+  function setField(key: keyof Nutrients, value: string) {
+    edit(() =>
+      setTargets((t) => {
+        const next = { ...t, [key]: value }
+        if (key === 'kcal' || kcalManual) return next
+        const macros = MACROS.map((m) => parseNutrient(next[m.key]))
+        if (macros.some((n) => n === null)) return next
+        const [protein, carbs, fat, fibre] = macros as number[]
+        return { ...next, kcal: String(Math.round(kcalFromMacros({ protein, carbs, fat, fibre }))) }
+      }),
+    )
+    if (key === 'kcal') setKcalManual(true)
+  }
 
   const edit = (fn: () => void) => {
     fn()
@@ -84,15 +101,33 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
               inputMode="decimal"
               invalid={invalid.has(f.key)}
               value={targets[f.key]}
-              onChange={(e) => edit(() => setTargets((t) => ({ ...t, [f.key]: e.target.value })))}
+              onChange={(e) => setField(f.key, e.target.value)}
               className={f.key === 'kcal' ? 'col-span-2' : ''}
             />
           ))}
         </div>
-        {macroKcal !== null && (
+        {!kcalManual ? (
           <p className="mt-2 text-[12px] text-muted">
-            Protein, carbs and fat add up to {formatInt(macroKcal)} kcal.
+            Calculated from your macros: 4 kcal per gram of protein and carbs, 9 for fat, 2 for fibre. Type a kcal to set
+            it yourself.
           </p>
+        ) : (
+          macroKcal !== null &&
+          macroKcal !== parsed.kcal && (
+            <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-muted">
+              <span>Your macros add up to {formatInt(macroKcal)} kcal.</span>
+              <button
+                type="button"
+                className="min-h-11 rounded-lg px-3 font-semibold text-accent"
+                onClick={() => {
+                  setKcalManual(false)
+                  edit(() => setTargets((t) => ({ ...t, kcal: String(macroKcal) })))
+                }}
+              >
+                Use {formatInt(macroKcal)}
+              </button>
+            </div>
+          )
         )}
       </section>
 

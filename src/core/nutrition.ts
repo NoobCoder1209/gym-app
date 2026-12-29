@@ -51,3 +51,8 @@ export function maxGramsThatFit(per100: Nutrients, kcalLeft: number): number {
   if (per100.kcal <= 0) return Infinity
   return Math.floor((kcalLeft * 100) / per100.kcal)
 }
+
+/** kcal implied by the macros, using EU label factors: 4 per g protein and carbs, 9 fat, 2 fibre. */
+export function kcalFromMacros(m: Pick<Nutrients, 'protein' | 'carbs' | 'fat' | 'fibre'>): number {
+  return m.protein * 4 + m.carbs * 4 + m.fat * 9 + m.fibre * 2
+}
