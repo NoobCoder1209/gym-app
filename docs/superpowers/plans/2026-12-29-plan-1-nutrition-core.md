@@ -4,15 +4,15 @@
 
 **Goal:** An installable iPhone PWA with the D look in which the owner can scan or enter foods, build meals, set training and rest day targets, and run today's meal checklist with live calories and macros left. Data is stored on the device only.
 
-**Architecture:** Vite + React + TypeScript single-page PWA. Pure nutrition logic lives in `src/core/` (no React, no DB) and is unit-tested. Persistence goes through repository modules over Dexie (IndexedDB) in `src/db/`. Every record has a uuid `id` and an `updatedAt` so that Plan 2 can add Supabase sync without a schema rewrite. UI is organised by feature under `src/features/`.
+**Architecture:** Vite + React + TypeScript single-page PWA. Pure nutrition logic lives in `src/core/` (no React, no DB) and is unit-tested. Persistence goes through repository modules over Dexie (IndexedDB) in `src/db/`. Every library record (Food, Meal, DayType) has a uuid `id`, `updatedAt` and soft-delete `deletedAt?`, and every DayLog (keyed by `date`) has `updatedAt`, so that Plan 2 can add Supabase sync without a schema rewrite. UI is organised by feature under `src/features/`.
 
-**Tech Stack:** Vite, React 19, TypeScript (strict), Tailwind CSS v4, React Router, Dexie, vite-plugin-pwa, @zxing/browser, Vitest + @testing-library/react + fake-indexeddb.
+**Tech Stack:** Vite, React 19, TypeScript (strict), Tailwind CSS v4, React Router (HashRouter), Dexie, @fontsource/manrope, vite-plugin-pwa, @zxing/browser, Vitest + @testing-library/react + fake-indexeddb.
 
 **Spec:** `docs/superpowers/specs/2026-12-29-gym-app-design.md`
 
 ### Roadmap (separate plans, written when reached)
 1. **This plan:** nutrition core, local-only.
-2. Supabase auth + local-first sync + JSON export (removes the data-loss risk).
+2. Supabase auth + local-first sync (removes the data-loss risk). JSON export moves into this plan as Task 10.
 3. Training sessions + weekly schedule (weekday → session or rest), driving Today's day type automatically.
 4. Label photo OCR (Bulgarian + English) + automatic English translation of food names.
 5. Calendar history + weekly averages.
@@ -24,21 +24,47 @@
 - Free tiers only, with no paid APIs.
 - Nutrients everywhere: `kcal, protein, carbs, fat, fibre`. Foods store values per 100 g (or per 100 ml).
 - Macro colours (fixed everywhere): protein `#f43f5e`, carbs `#f59e0b`, fat `#a855f7`, fibre `#22c55e`.
-- Theme D tokens: bg `#121417`, card `#1b1e23`, divider `#262a30`, text `#e8eaed`, muted `#8a9099`, accent `#3b82f6` (accent is user-adjustable later), font Inter.
+- Theme D tokens (Ledger layout): bg `#16181c`, raised `#1f2329`, sheet `#1e2126`, divider `#23262c`, border `#2b3038`, text `#e9ebee`, secondary `#a7adb5`, muted `#7d848e`, accent `#3b82f6` (accent is user-adjustable later). Font **Manrope** via `@fontsource/manrope` (bundled, works offline). Numbers use `font-variant-numeric: tabular-nums`.
+- **Chosen layouts:** Today = **Ledger** (`docs/superpowers/mockups/today-layouts.html`, option 1). Portion sheet = **A. Slider** (`docs/superpowers/mockups/portion-sheet.html`, option A): unit chips, a big amount, a slider with a green "most that fits" mark on the track, a "Left after this" box with the day's stacked macro bar updating live, and a full-width "Add N g to today" button.
+- Number formatting: always `formatInt` (`Intl.NumberFormat('en-US')`), never bare `toLocaleString()`.
 - Touch targets ≥ 44px. UI language English.
 - A planned meal counts as eaten only when ticked. Ad-hoc food counts as eaten immediately.
 - Day log entries are snapshots: editing a saved meal or food never changes existing day logs.
 - Day boundary = local midnight; dates are stored as `YYYY-MM-DD` local.
 - Bottom tabs: **Today · Calendar · [Scan] · Plan · Settings** (Calendar and Settings are placeholders in this plan).
-- Default targets (owner edits them): training `{kcal:2400, protein:160, carbs:250, fat:70, fibre:30}`, rest `{kcal:2100, protein:160, carbs:180, fat:70, fibre:30}`.
+- Default targets (owner edits them): training `{kcal:2400, protein:160, carbs:280, fat:70, fibre:30}`, rest `{kcal:2100, protein:160, carbs:205, fat:70, fibre:30}`.
 
 ## Review Focus
 
 1. **Open Food Facts product with incomplete nutrients** (kcal missing but kJ present, fibre missing): kcal is derived from kJ ÷ 4.184, missing macros become 0, and the food is marked `incomplete: true` so the form asks the owner to check. *(Task 4 test)*
 2. **Barcode not in Open Food Facts, or no network at the gym:** goes straight to the manual form with the barcode pre-filled, never a dead end or spinner. *(Task 8 test)*
-3. **Amounts typed with a decimal comma, empty, zero or negative** ("12,5", "", "0", "-3"): parsed as 12.5, or rejected with the save button disabled, never NaN in the totals. *(Task 2 test)*
+3. **Amounts typed with a decimal comma, empty, zero or negative** ("12,5", "", "0", "-3"): portions must be > 0 (`parseAmount`); nutrient values may be 0 (`parseNutrient`, ≥ 0: fibre in meat, kcal in Coke Zero). Invalid input disables save and never puts NaN in the totals. *(Task 2 + Task 5 tests)*
 4. **App left open past midnight:** on focus/visibility, Today switches to the new date's log instead of adding to yesterday. *(Task 7 test)*
 5. **Over target:** "left" never shows a negative number like "-120 kcal left". It shows "120 over" in a warning style. "What fits" returns 0 g when nothing fits. *(Task 2 + Task 7 tests)*
+
+## Amendments after PR review (these override the task text below)
+
+- **Routing:** `App` contains no router. `main.tsx` wraps it in `HashRouter` (GitHub Pages has no SPA fallback; the base is `/gym-app/`). Tests wrap it in `MemoryRouter`. Vite `base: '/gym-app/'`; manifest `scope` and `start_url` `/gym-app/`.
+- **Safe areas:** top (`env(safe-area-inset-top)`) and bottom.
+- **Startup:** call `navigator.storage.persist()`.
+- **Parsers:** `parseAmount` (> 0) for portions; `parseNutrient` (≥ 0) for nutrient fields.
+- **`maxGramsThatFit`:** `kcalLeft <= 0 ? 0 : per100.kcal <= 0 ? Infinity : Math.floor(kcalLeft*100/per100.kcal)`. (100 kcal, 57 left) → 57. The UI renders `Infinity` as "No limit".
+- **Open Food Facts:**
+  - 404, `status:0` or any other non-2xx → `not_found`. Only a fetch `TypeError`, abort or timeout → `offline`.
+  - A product with no nutriments → `found` with the name kept, zeros and `incomplete:true`.
+  - Liquids: `product_quantity_unit` first, else the regex `/(ml|l|мл|л)\s*$/i` on `quantity`.
+  - Energy fallback: `energy-kcal_100g` → `energy-kj_100g/4.184` → `energy_100g/4.184`.
+  - `normalizeBarcode`: 12-digit UPC-A → EAN-13 with a leading 0. Store and look up normalised codes.
+- **Soft delete:** `deletedAt?` on Food, Meal and DayType; `remove` soft-deletes; lists exclude deleted records.
+- **Dangling references:** `buildDayLog` skips missing or deleted meals and foods (test). Deleting a meal also removes its id from every `DayType.mealIds` (test).
+- **Day rollover:** `useToday` also sets a timer to the next local midnight, in addition to the `visibilitychange`/`focus` checks.
+- **Meal items:** `LoggedItem` gets `itemId: string`. `setEntryGrams(log, entryId, itemId, grams)`.
+- **Today meal edits (spec goal 3):** add pure `replaceEntry(log, entryId, meal: Meal, foods: Map<string,Food>): DayLog`, which keeps `planned` and resets `ticked:false`. The Today UI gets an entry menu: "Change amounts" (per-item grams, live totals) and "Swap for another meal". Tests: swapping a planned breakfast for another meal updates the planned and eaten totals; changing an item's grams updates them too.
+- **Portion sheet:** default portion = the food's `serving` unit grams, else 100 g. Minimum 5 g. Quantity is entered in the selected unit; grams = qty × `unit.grams`. "Last time" preset = the last grams logged for that food (any day).
+- **Scan:** the Scan page also has a search box over the personal food library. Picking a food → portion sheet → asks "Add to which meal?" (today's planned entries + "Extra (not planned)"). Adding to a planned entry appends an item to it; Extra creates an ad-hoc entry.
+- **Fixed MealEditor numbers:** totals are 260 + 247.5 = 507.5 → shown as **508 kcal**; after rice 250 g → **573 kcal**.
+- **Task 9 deploy:** workflow uses `actions/configure-pages`, `actions/upload-pages-artifact` (path `dist`) and `actions/deploy-pages`, with `permissions: {pages: write, id-token: write}` and `environment: github-pages`.
+- **Task 10 (new): JSON export/import in Settings.** `exportAll(): Promise<Blob>` (all tables, versioned `{version:1, exportedAt, foods, meals, dayTypes, dayLogs}`) and `importAll(file): Promise<void>` (replace, after a confirm dialog). Round-trip test. This is the only backup until Plan 2.
 
 ---
 
@@ -161,7 +187,7 @@
 - Produces: `<MacroBars value: Nutrients targets?: Nutrients />` (four bars in the fixed macro colours, reused by Today); `<FoodPicker onPick(food: Food): void />`.
 
 - [ ] **Step 1: Write failing tests:**
-  - MealEditor: add Rice (130 kcal/100g) at 200 g and Chicken (165) at 150 g, and the total shows `507 kcal`. Change rice to 250 g and the total shows `572 kcal` without saving. "Scale ×1.5" multiplies every item's grams (rice 375, chicken 225). Saving persists to `mealsRepo`.
+  - MealEditor: add Rice (130 kcal/100g) at 200 g and Chicken (165) at 150 g, and the total shows `508 kcal`. Change rice to 250 g and the total shows `573 kcal` without saving. "Scale ×1.5" multiplies every item's grams (rice 375, chicken 225). Saving persists to `mealsRepo`.
   - DayTypeEditor: the training and rest tabs each show their own targets. Editing rest kcal to 2000 and saving persists it, and training stays at 2400. Adding meal "Oats + whey" to training's default meals persists it in `mealIds`, in order.
 - [ ] **Step 2:** Run `npm test -- MealEditor DayTypeEditor`. Expected: FAIL.
 - [ ] **Step 3:** Implement. Show kcal rounded to whole numbers and macros to whole grams.
@@ -201,7 +227,7 @@
 - [ ] **Step 2:** Run `npm test -- ScanPage`. Expected: FAIL.
 - [ ] **Step 3:** Implement. Stop the camera stream on unmount and after detection. If camera permission is denied, show a message plus the manual button. Reserve a disabled "Photo of label" button for Plan 4.
 - [ ] **Step 4:** Run `npm test -- ScanPage`. Expected: PASS.
-- [ ] **Step 5:** Manual check: `npm run dev -- --host` with `@vitejs/plugin-basic-ssl`, open on desktop Chrome, and scan a barcode shown on another screen.
+- [ ] **Step 5:** Manual check in desktop Chrome on `localhost` (camera works without SSL on localhost): scan a barcode shown on a phone screen.
 - [ ] **Step 6:** Commit: `feat: barcode scan flow`.
 
 ### Task 9: Deploy and install on iPhone

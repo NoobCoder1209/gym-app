@@ -1,0 +1,214 @@
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&family=Archivo:wdth,wght@62..125,400;62..125,600;62..125,800&family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Onest:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  .phones{display:flex;gap:26px;flex-wrap:wrap;justify-content:center;margin-top:18px}
+  .pick{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:18px;border:2px solid transparent;transition:border-color .2s}
+  .pick.selected{border-color:#3b82f6}
+  .pick h3{margin:4px 0 0}
+  .pick p{margin:0;max-width:290px;font-size:13px;opacity:.8;text-align:center}
+  .phone{width:300px;height:640px;border-radius:40px;overflow:hidden;position:relative;box-shadow:0 24px 60px rgba(0,0,0,.4);border:7px solid #050607;background:#16181c;color:#e9ebee}
+  .tabs{position:absolute;left:0;right:0;bottom:0;height:66px;background:#1c1f24;border-top:1px solid #272b31;display:flex;align-items:center;justify-content:space-around;font-size:10px;color:#7d848e;padding-bottom:6px}
+  .tabs div{display:flex;flex-direction:column;align-items:center;gap:3px}
+  .tabs svg{width:20px;height:20px}
+  .tabs .on{color:#e9ebee}
+  .tabs .scan{width:52px;height:52px;border-radius:18px;background:#3b82f6;color:#fff;margin-top:-26px;justify-content:center;box-shadow:0 8px 20px rgba(59,130,246,.35)}
+  .tabs .scan svg{width:24px;height:24px}
+
+  /* V1 Ledger */
+  .v1{font-family:Manrope,sans-serif;padding:20px 20px 0}
+  .v1 .date{font-size:13px;color:#7d848e}
+  .v1 .left{font-size:54px;font-weight:800;letter-spacing:-.04em;line-height:1;margin-top:10px}
+  .v1 .left small{font-size:17px;font-weight:500;letter-spacing:0;color:#7d848e;margin-left:6px}
+  .v1 .of{font-size:13px;color:#a7adb5;margin-top:6px}
+  .v1 .stack{display:flex;gap:3px;height:10px;margin-top:16px}
+  .v1 .stack i{border-radius:3px}
+  .v1 .keys{display:grid;grid-template-columns:repeat(4,1fr);margin-top:10px;font-size:11px;color:#7d848e}
+  .v1 .keys b{display:block;font-size:15px;color:#e9ebee}
+  .v1 .keys span{display:block}
+  .v1 .sec{margin-top:14px;font-size:13px;font-weight:700;color:#a7adb5}
+  .v1 .row{display:grid;grid-template-columns:22px 1fr auto;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #23262c}
+  .v1 .tick{width:20px;height:20px;border-radius:50%;border:2px solid #3a3f47}
+  .v1 .done .tick{background:#3b82f6;border-color:#3b82f6;box-shadow:inset 0 0 0 4px #16181c}
+  .v1 .done .nm{color:#7d848e}
+  .v1 .nm{font-size:15px;font-weight:600}
+  .v1 .mini{display:flex;height:3px;margin-top:5px;width:110px;gap:2px}
+  .v1 .mini i{border-radius:2px}
+  .v1 .kc{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+  .v1 .train{margin-top:10px;display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-radius:16px;background:#1f2329;border:1px solid #2b3038}
+  .v1 .train b{font-size:17px}
+  .v1 .train span{font-size:12px;color:#7d848e;display:block}
+  .v1 .train .go{background:#3b82f6;color:#fff;font-weight:700;font-size:13px;padding:9px 14px;border-radius:11px}
+
+  /* V2 Timeline */
+  .v2{font-family:Archivo,sans-serif;padding:24px 18px 0}
+  .v2 .pill{display:flex;justify-content:space-between;align-items:center;background:#1f2329;border-radius:20px;padding:14px 16px}
+  .v2 .pill .n{font-stretch:125%;font-weight:800;font-size:34px;letter-spacing:-.02em;line-height:1}
+  .v2 .pill .l{font-size:12px;color:#7d848e}
+  .v2 .ring{width:54px;height:54px}
+  .v2 .mac{display:flex;justify-content:space-between;margin:12px 4px 0;font-size:12px;color:#a7adb5}
+  .v2 .mac i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;vertical-align:1px}
+  .v2 .tl{position:relative;margin-top:18px;padding-left:34px}
+  .v2 .rail{position:absolute;left:11px;top:6px;bottom:6px;width:2px;background:#2b3038}
+  .v2 .rail i{position:absolute;left:0;top:0;width:2px;height:38%;background:#3b82f6}
+  .v2 .ev{position:relative;padding:8px 0 14px}
+  .v2 .ev .dot{position:absolute;left:-29px;top:11px;width:14px;height:14px;border-radius:50%;border:2px solid #3a3f47;background:#16181c}
+  .v2 .ev.done .dot{background:#3b82f6;border-color:#3b82f6}
+  .v2 .ev .time{font-size:11px;color:#7d848e}
+  .v2 .ev .t{display:flex;justify-content:space-between;font-size:16px;font-weight:600;margin-top:2px}
+  .v2 .ev.done .t{color:#7d848e}
+  .v2 .ev .t span{font-variant-numeric:tabular-nums}
+  .v2 .ev.gym .dot{border-radius:4px;border-color:#3b82f6}
+  .v2 .ev.gym .t{font-stretch:125%;font-weight:800;font-size:20px}
+  .v2 .ev.gym .s{font-size:12px;color:#a7adb5;margin-top:3px}
+  .v2 .now{position:absolute;left:-4px;right:0;font-size:10px;color:#3b82f6;display:flex;align-items:center;gap:6px}
+  .v2 .now:after{content:"";flex:1;height:1px;background:#3b82f6;opacity:.5}
+
+  /* V3 Budget blocks */
+  .v3{font-family:'Bricolage Grotesque',sans-serif;padding:24px 18px 0}
+  .v3 .head{display:flex;justify-content:space-between;align-items:flex-end}
+  .v3 .head .n{font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1}
+  .v3 .head .s{font-size:13px;color:#7d848e;text-align:right}
+  .v3 .grid{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-top:14px}
+  .v3 .grid i{aspect-ratio:1;border-radius:6px;background:#22262c}
+  .v3 .grid i.e{background:#3b82f6}
+  .v3 .grid i.p{background:transparent;border:1.5px dashed #4a6fa8}
+  .v3 .legend{display:flex;gap:14px;font-size:11px;color:#7d848e;margin-top:8px}
+  .v3 .legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .v3 .macs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:16px}
+  .v3 .macs div{font-size:11px;color:#7d848e}
+  .v3 .macs b{display:block;font-size:16px;color:#e9ebee}
+  .v3 .macs .t{height:4px;background:#22262c;border-radius:2px;margin-top:5px;overflow:hidden}
+  .v3 .macs .t i{display:block;height:100%}
+  .v3 .meals{margin-top:16px;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .v3 .m{background:#1f2329;border-radius:14px;padding:10px 12px;font-size:13px;font-weight:600}
+  .v3 .m span{display:block;font-size:12px;font-weight:400;color:#7d848e;margin-top:3px}
+  .v3 .m.done{background:#1a2333;color:#8fb3ec}
+  .v3 .gym{margin-top:8px;border-radius:14px;padding:12px;border:1.5px solid #3b82f6;display:flex;justify-content:space-between;font-weight:600}
+  .v3 .gym span{color:#7d848e;font-weight:400;font-size:13px}
+
+  /* V4 Thumb zone */
+  .v4{font-family:Onest,sans-serif;padding:24px 20px 0;display:flex;flex-direction:column;height:100%;box-sizing:border-box}
+  .v4 .date{font-size:13px;color:#7d848e}
+  .v4 .tubes{display:flex;gap:12px;align-items:flex-end;margin-top:14px;height:170px}
+  .v4 .tube{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%}
+  .v4 .tube .glass{flex:1;width:100%;border-radius:14px;background:#1f2329;position:relative;overflow:hidden}
+  .v4 .tube .glass i{position:absolute;left:0;right:0;bottom:0;border-radius:0 0 14px 14px}
+  .v4 .tube .glass .plan{position:absolute;left:0;right:0;border-top:2px dashed rgba(255,255,255,.35)}
+  .v4 .tube b{font-size:15px}
+  .v4 .tube span{font-size:11px;color:#7d848e;margin-top:-4px}
+  .v4 .kc{display:flex;align-items:baseline;gap:8px;margin-top:16px}
+  .v4 .kc .n{font-size:44px;font-weight:800;letter-spacing:-.03em}
+  .v4 .kc .s{font-size:14px;color:#7d848e}
+  .v4 .next{margin-top:auto;margin-bottom:84px}
+  .v4 .card{background:#1f2329;border-radius:20px;padding:14px 16px}
+  .v4 .card .cap{font-size:12px;color:#7d848e}
+  .v4 .card .t{display:flex;justify-content:space-between;font-size:18px;font-weight:700;margin-top:3px}
+  .v4 .btns{display:flex;gap:8px;margin-top:12px}
+  .v4 .btns div{flex:1;text-align:center;padding:13px 0;border-radius:14px;font-weight:700;font-size:14px;background:#2a2f37}
+  .v4 .btns .pri{background:#3b82f6;color:#fff}
+  .v4 .later{font-size:12px;color:#7d848e;margin-top:10px;text-align:center}
+</style>
+
+<h2>Today screen: four ways to lay out direction D</h2>
+<p class="subtitle">Same colours and data (1,420 of 2,400 kcal eaten, back day). What changes is how the day is shown. Pick one or tell me what to combine.</p>
+
+<div class="phones">
+
+<!-- V1 -->
+<div class="pick" data-choice="v1" onclick="toggleSelect(this)">
+  <div class="phone v1">
+    <div class="date">Tuesday 30 December · training day</div>
+    <div class="left">980<small>kcal left</small></div>
+    <div class="of">1,420 eaten of 2,400. Everything planned lands at 2,250.</div>
+    <div class="stack">
+      <i style="flex:24;background:#f43f5e"></i><i style="flex:23;background:#f59e0b"></i><i style="flex:15;background:#a855f7"></i><i style="flex:4;background:#22c55e"></i><i style="flex:34;background:#262a30"></i>
+    </div>
+    <div class="keys">
+      <div><b>98 g</b><span>of 160 protein</span></div><div><b>140 g</b><span>of 250 carbs</span></div><div><b>40 g</b><span>of 70 fat</span></div><div><b>18 g</b><span>of 30 fibre</span></div>
+    </div>
+    <div class="sec">Meals</div>
+    <div class="row done"><div class="tick"></div><div><div class="nm">Oats and whey</div><div class="mini"><i style="flex:3;background:#f43f5e"></i><i style="flex:5;background:#f59e0b"></i><i style="flex:2;background:#a855f7"></i></div></div><div class="kc">520</div></div>
+    <div class="row done"><div class="tick"></div><div><div class="nm">Chicken and rice</div><div class="mini"><i style="flex:4;background:#f43f5e"></i><i style="flex:5;background:#f59e0b"></i><i style="flex:1;background:#a855f7"></i></div></div><div class="kc">900</div></div>
+    <div class="row"><div class="tick"></div><div><div class="nm">Greek yogurt</div><div class="mini"><i style="flex:5;background:#f43f5e"></i><i style="flex:2;background:#f59e0b"></i><i style="flex:2;background:#a855f7"></i></div></div><div class="kc">180</div></div>
+    <div class="row"><div class="tick"></div><div><div class="nm">Salmon and potatoes</div><div class="mini"><i style="flex:4;background:#f43f5e"></i><i style="flex:3;background:#f59e0b"></i><i style="flex:3;background:#a855f7"></i></div></div><div class="kc">650</div></div>
+    <div class="train"><div><b>Back</b><span>6 exercises, about an hour</span></div><div class="go">Start</div></div>
+    <div class="tabs"><div class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>Today</div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</div><div class="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 8v8M11 8v8M14 8v8M17 8v8"/></svg></div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Plan</div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</div></div>
+  </div>
+  <h3>1. Ledger</h3>
+  <p>The calories left are the hero. One bar shows all four macros at once, and each meal has a tiny stripe showing what it's made of. Quiet and precise.</p>
+</div>
+
+<!-- V2 -->
+<div class="pick" data-choice="v2" onclick="toggleSelect(this)">
+  <div class="phone v2">
+    <div class="pill">
+      <div><div class="n">980</div><div class="l">kcal left of 2,400</div></div>
+      <svg class="ring" viewBox="0 0 54 54"><circle cx="27" cy="27" r="22" stroke="#2b3038" stroke-width="6" fill="none"/><circle cx="27" cy="27" r="22" stroke="#3b82f6" stroke-width="6" fill="none" stroke-linecap="round" stroke-dasharray="138" stroke-dashoffset="57" transform="rotate(-90 27 27)"/></svg>
+    </div>
+    <div class="mac"><span><i style="background:#f43f5e"></i>98/160</span><span><i style="background:#f59e0b"></i>140/250</span><span><i style="background:#a855f7"></i>40/70</span><span><i style="background:#22c55e"></i>18/30</span></div>
+    <div class="tl">
+      <div class="rail"><i></i></div>
+      <div class="ev done"><div class="dot"></div><div class="time">08:00</div><div class="t">Oats and whey<span>520</span></div></div>
+      <div class="ev done"><div class="dot"></div><div class="time">13:00</div><div class="t">Chicken and rice<span>900</span></div></div>
+      <div class="now" style="top:132px">now 15:40</div>
+      <div class="ev" style="margin-top:14px"><div class="dot"></div><div class="time">16:30</div><div class="t">Greek yogurt<span>180</span></div></div>
+      <div class="ev gym"><div class="dot"></div><div class="time">18:00</div><div class="t">Back</div><div class="s">Lat pulldown, rows, deadlift and 3 more</div></div>
+      <div class="ev"><div class="dot"></div><div class="time">20:00</div><div class="t">Salmon and potatoes<span>650</span></div></div>
+    </div>
+    <div class="tabs"><div class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>Today</div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</div><div class="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 8v8M11 8v8M14 8v8M17 8v8"/></svg></div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Plan</div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</div></div>
+  </div>
+  <h3>2. Timeline</h3>
+  <p>Your day in order, with meals and training on one line and a "now" marker. You always see what's next. Each meal would get a usual time.</p>
+</div>
+
+<!-- V3 -->
+<div class="pick" data-choice="v3" onclick="toggleSelect(this)">
+  <div class="phone v3">
+    <div class="head"><div class="n">980 left</div><div class="s">of 2,400 kcal<br>each block is 100</div></div>
+    <div class="grid">
+      <i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i>
+      <i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="e"></i><i class="p"></i><i class="p"></i>
+      <i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i></i><i></i>
+    </div>
+    <div class="legend"><span><i style="background:#3b82f6"></i>eaten</span><span><i style="border:1.5px dashed #4a6fa8"></i>planned</span><span><i style="background:#22262c"></i>free</span></div>
+    <div class="macs">
+      <div><b>98</b>protein<div class="t"><i style="width:61%;background:#f43f5e"></i></div></div>
+      <div><b>140</b>carbs<div class="t"><i style="width:56%;background:#f59e0b"></i></div></div>
+      <div><b>40</b>fat<div class="t"><i style="width:57%;background:#a855f7"></i></div></div>
+      <div><b>18</b>fibre<div class="t"><i style="width:60%;background:#22c55e"></i></div></div>
+    </div>
+    <div class="meals">
+      <div class="m done">Oats and whey<span>520 kcal, eaten</span></div>
+      <div class="m done">Chicken and rice<span>900 kcal, eaten</span></div>
+      <div class="m">Greek yogurt<span>180 kcal</span></div>
+      <div class="m">Salmon and potatoes<span>650 kcal</span></div>
+    </div>
+    <div class="gym">Back day <span>6 exercises</span></div>
+    <div class="tabs"><div class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>Today</div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</div><div class="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 8v8M11 8v8M14 8v8M17 8v8"/></svg></div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Plan</div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</div></div>
+  </div>
+  <h3>3. Budget blocks</h3>
+  <p>Your calories as 24 blocks of 100: solid for eaten, dashed for planned, empty for free room. Swapping a meal visibly moves the blocks.</p>
+</div>
+
+<!-- V4 -->
+<div class="pick" data-choice="v4" onclick="toggleSelect(this)">
+  <div class="phone v4">
+    <div class="date">Tuesday 30 December, training day</div>
+    <div class="tubes">
+      <div class="tube"><div class="glass"><i style="height:61%;background:#f43f5e"></i><div class="plan" style="bottom:92%"></div></div><b>98</b><span>/160 P</span></div>
+      <div class="tube"><div class="glass"><i style="height:56%;background:#f59e0b"></i><div class="plan" style="bottom:90%"></div></div><b>140</b><span>/250 C</span></div>
+      <div class="tube"><div class="glass"><i style="height:57%;background:#a855f7"></i><div class="plan" style="bottom:94%"></div></div><b>40</b><span>/70 F</span></div>
+      <div class="tube"><div class="glass"><i style="height:60%;background:#22c55e"></i><div class="plan" style="bottom:88%"></div></div><b>18</b><span>/30 Fib</span></div>
+    </div>
+    <div class="kc"><div class="n">980</div><div class="s">kcal left of 2,400</div></div>
+    <div class="next">
+      <div class="card"><div class="cap">Up next</div><div class="t"><span>Greek yogurt</span><span>180</span></div></div>
+      <div class="btns"><div class="pri">Ate it</div><div>Swap</div><div>Scan</div></div>
+      <div class="later">Then back day at 18:00, then salmon and potatoes</div>
+    </div>
+    <div class="tabs"><div class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12l9-8 9 8M5 10v10h14V10"/></svg>Today</div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Calendar</div><div class="scan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 8v8M11 8v8M14 8v8M17 8v8"/></svg></div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Plan</div><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Settings</div></div>
+  </div>
+  <h3>4. Thumb first</h3>
+  <p>The four macros fill up like glasses, and a dashed line shows where the plan lands. Only the next thing to do is shown, with buttons at thumb height. One tap per meal.</p>
+</div>
+
+</div>

@@ -1,0 +1,122 @@
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  .phones{display:flex;gap:26px;flex-wrap:wrap;justify-content:center;margin-top:18px}
+  .pick{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:18px;border:2px solid transparent;transition:border-color .2s}
+  .pick.selected{border-color:#3b82f6}
+  .pick h3{margin:4px 0 0}
+  .pick p{margin:0;max-width:290px;font-size:13px;opacity:.8;text-align:center}
+  .phone{width:300px;height:640px;border-radius:40px;overflow:hidden;position:relative;box-shadow:0 24px 60px rgba(0,0,0,.4);border:7px solid #050607;background:#16181c;color:#e9ebee;font-family:Manrope,sans-serif}
+  .dim{position:absolute;inset:0;background:rgba(8,9,11,.6)}
+  .ghost{padding:20px;opacity:.35}
+  .ghost .n{font-size:54px;font-weight:800;letter-spacing:-.04em}
+  .sheet{position:absolute;left:0;right:0;bottom:0;background:#1e2126;border-radius:26px 26px 0 0;padding:10px 18px 26px;border-top:1px solid #2b3038}
+  .grab{width:38px;height:4px;border-radius:2px;background:#3a3f47;margin:0 auto 14px}
+  .food{display:flex;justify-content:space-between;align-items:baseline}
+  .food b{font-size:19px}
+  .food span{font-size:12px;color:#7d848e}
+  .src{font-size:12px;color:#7d848e;margin-top:2px}
+  .units{display:flex;gap:6px;margin-top:14px}
+  .units div{padding:7px 12px;border-radius:10px;background:#272b31;font-size:13px;font-weight:600}
+  .units .on{background:#3b82f6;color:#fff}
+  .amt{display:flex;align-items:baseline;gap:6px;margin-top:14px}
+  .amt b{font-size:46px;font-weight:800;letter-spacing:-.03em;line-height:1}
+  .amt span{font-size:16px;color:#7d848e}
+  .slider{position:relative;height:30px;margin-top:10px}
+  .slider .track{position:absolute;top:13px;left:0;right:0;height:4px;border-radius:2px;background:#2b3038}
+  .slider .fill{position:absolute;top:13px;left:0;height:4px;border-radius:2px;background:#3b82f6}
+  .slider .fit{position:absolute;top:6px;width:2px;height:18px;background:#22c55e}
+  .slider .knob{position:absolute;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+  .after{margin-top:12px;padding:12px 14px;border-radius:14px;background:#16181c}
+  .after .l{display:flex;justify-content:space-between;font-size:14px}
+  .after .l b{font-size:17px}
+  .stack{display:flex;gap:3px;height:8px;margin-top:10px}
+  .stack i{border-radius:3px}
+  .add{margin-top:14px;background:#3b82f6;color:#fff;text-align:center;padding:14px;border-radius:14px;font-weight:700;font-size:15px}
+  .fitline{font-size:12px;color:#22c55e;margin-top:6px}
+  .stepper{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+  .stepper .b{width:52px;height:52px;border-radius:16px;background:#272b31;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:700}
+  .stepper .mid{text-align:center}
+  .stepper .mid b{font-size:46px;font-weight:800;letter-spacing:-.03em;display:block;line-height:1}
+  .stepper .mid span{font-size:13px;color:#7d848e}
+  .presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
+  .presets div{text-align:center;padding:9px 0;border-radius:10px;background:#272b31;font-size:13px;font-weight:600}
+  .presets .fitp{background:transparent;border:1.5px solid #22c55e;color:#22c55e}
+  .cmp{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .cmp div{background:#16181c;border-radius:12px;padding:10px 12px;font-size:12px;color:#7d848e}
+  .cmp b{display:block;font-size:20px;color:#e9ebee;margin-top:2px}
+  .macrow{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:10px;font-size:11px;color:#7d848e}
+  .macrow b{display:block;font-size:14px}
+  .ruler{margin-top:12px;height:56px;border-radius:14px;background:#16181c;position:relative;overflow:hidden}
+  .ruler .ticks{position:absolute;inset:0;background:repeating-linear-gradient(90deg,#3a3f47 0 1px,transparent 1px 10px);mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent)}
+  .ruler .big{position:absolute;inset:0;background:repeating-linear-gradient(90deg,#7d848e 0 2px,transparent 2px 50px);background-size:50px 22px;background-repeat:repeat-x;mask:linear-gradient(90deg,transparent,#000 20%,#000 80%,transparent)}
+  .ruler .needle{position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#3b82f6}
+  .ruler .fitmark{position:absolute;left:78%;top:0;bottom:0;width:2px;background:#22c55e}
+</style>
+
+<h2>Adding a portion, in Ledger style</h2>
+<p class="subtitle">You've just scanned Greek yogurt (97 kcal per 100 g) with 980 kcal left. Three ways to choose how much you're having.</p>
+
+<div class="phones">
+
+<div class="pick" data-choice="slider" onclick="toggleSelect(this)">
+  <div class="phone">
+    <div class="ghost"><div class="n">980</div></div><div class="dim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="food"><b>Greek yogurt 2%</b><span>97 kcal / 100 g</span></div>
+      <div class="src">From the barcode, saved to your foods</div>
+      <div class="units"><div class="on">grams</div><div>cup 150 g</div><div>pack 400 g</div></div>
+      <div class="amt"><b>200</b><span>g · 194 kcal</span></div>
+      <div class="slider"><div class="track"></div><div class="fill" style="width:38%"></div><div class="fit" style="left:92%"></div><div class="knob" style="left:calc(38% - 12px)"></div></div>
+      <div class="fitline">Green line: up to 1,010 g fits today</div>
+      <div class="after">
+        <div class="l"><span>Left after this</span><b>786 kcal</b></div>
+        <div class="stack"><i style="flex:27;background:#f43f5e"></i><i style="flex:24;background:#f59e0b"></i><i style="flex:16;background:#a855f7"></i><i style="flex:4;background:#22c55e"></i><i style="flex:29;background:#262a30"></i></div>
+      </div>
+      <div class="add">Add 200 g to today</div>
+    </div>
+  </div>
+  <h3>A. Slider</h3>
+  <p>Drag to set the amount. A green line on the track marks the most that still fits, and the day's bar updates as you drag.</p>
+</div>
+
+<div class="pick" data-choice="presets" onclick="toggleSelect(this)">
+  <div class="phone">
+    <div class="ghost"><div class="n">980</div></div><div class="dim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="food"><b>Greek yogurt 2%</b><span>97 kcal / 100 g</span></div>
+      <div class="src">From the barcode, saved to your foods</div>
+      <div class="stepper"><div class="b">−</div><div class="mid"><b>200 g</b><span>194 kcal</span></div><div class="b">+</div></div>
+      <div class="presets"><div>100 g</div><div>1 cup</div><div>Last: 250</div><div class="fitp">Max fit</div></div>
+      <div class="macrow"><div><b style="color:#f43f5e">20 g</b>protein</div><div><b style="color:#f59e0b">8 g</b>carbs</div><div><b style="color:#a855f7">4 g</b>fat</div><div><b style="color:#22c55e">0 g</b>fibre</div></div>
+      <div class="cmp"><div>Left now<b>980</b></div><div>Left after<b>786</b></div></div>
+      <div class="add">Add 200 g to today</div>
+    </div>
+  </div>
+  <h3>B. Quick picks</h3>
+  <p>Plus and minus in 10 g steps, with one-tap presets: 100 g, your usual unit, the amount you had last time, and the most that fits.</p>
+</div>
+
+<div class="pick" data-choice="ruler" onclick="toggleSelect(this)">
+  <div class="phone">
+    <div class="ghost"><div class="n">980</div></div><div class="dim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="food"><b>Greek yogurt 2%</b><span>97 kcal / 100 g</span></div>
+      <div class="src">From the barcode, saved to your foods</div>
+      <div class="amt" style="justify-content:center"><b>200</b><span>g</span></div>
+      <div class="ruler"><div class="ticks"></div><div class="big"></div><div class="fitmark"></div><div class="needle"></div></div>
+      <div class="fitline" style="text-align:center">Scroll the scale. Green is your limit for today.</div>
+      <div class="after">
+        <div class="l"><span>194 kcal, then</span><b>786 left</b></div>
+        <div class="stack"><i style="flex:27;background:#f43f5e"></i><i style="flex:24;background:#f59e0b"></i><i style="flex:16;background:#a855f7"></i><i style="flex:4;background:#22c55e"></i><i style="flex:29;background:#262a30"></i></div>
+      </div>
+      <div class="add">Add 200 g to today</div>
+    </div>
+  </div>
+  <h3>C. Kitchen scale</h3>
+  <p>A scrolling scale like a kitchen scale: flick it left or right and it clicks every 10 g. The green mark is your limit for today.</p>
+</div>
+
+</div>

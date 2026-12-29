@@ -1,7 +1,7 @@
 # Personal Gym & Nutrition App: Design
 
 Date: 2026-12-29
-Status: draft (builder check done), awaiting approval
+Status: approved 2026-12-29 (owner: start with this, adjust iteratively)
 
 ## Intent
 
@@ -94,6 +94,7 @@ There are two **day types**, each with its own targets and default meals:
 - Clean cards and tables, numbers first, no decoration.
 - Large touch targets (at least 44px), usable one-handed.
 - Should feel crafted, not like a default component library.
+- **Today layout chosen: "Ledger"** (`docs/superpowers/mockups/today-layouts.html`, option 1). Calories left are the hero; one stacked bar for the four macros; each meal row has a thin macro-composition stripe; training card at the bottom. Font: Manrope.
 
 ## Navigation
 
@@ -128,7 +129,7 @@ A bottom tab bar (owner's request) with sections. Proposed *(builder's call on e
 - Frontend framework, styling approach and component structure (TypeScript required).
 - Local storage library and the sync mechanism with Supabase.
 - Data model and Supabase schema, with Row Level Security so only the owner's account can read or write.
-- Barcode and OCR library choices, provided both work on iOS Safari and Android Chrome.
+- Barcode and OCR library choices, provided both work on iOS Safari (Android Chrome is nice-to-have).
 - Free static hosting provider.
 - Testing approach.
 
