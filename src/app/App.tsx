@@ -1,4 +1,6 @@
 import { Route, Routes } from 'react-router'
+import { FoodEditPage, FoodListPage } from '../features/foods/FoodList'
+import { PlanPage } from '../features/plan/PlanPage'
 import { TabBar } from './TabBar'
 
 function Placeholder({ title }: { title: string }) {
@@ -24,7 +26,10 @@ export function App() {
           <Route path="/" element={<Placeholder title="Today" />} />
           <Route path="/calendar" element={<Placeholder title="Calendar" />} />
           <Route path="/scan" element={<Placeholder title="Scan" />} />
-          <Route path="/plan" element={<Placeholder title="Plan" />} />
+          <Route path="/plan" element={<PlanPage />} />
+          <Route path="/plan/foods" element={<FoodListPage />} />
+          <Route path="/plan/foods/new" element={<FoodEditPage />} />
+          <Route path="/plan/foods/:id" element={<FoodEditPage />} />
           <Route path="/settings" element={<Placeholder title="Settings" />} />
           <Route path="*" element={<Placeholder title="Not found" />} />
         </Routes>

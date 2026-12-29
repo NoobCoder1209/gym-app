@@ -1,0 +1,222 @@
+import { useMemo, useState } from 'react'
+import { parseAmount, parseNutrient } from '../../core/amount'
+import type { FoodDraft } from '../../core/off'
+import type { Food, Nutrients } from '../../core/types'
+import { foodsRepo } from '../../db/foods'
+import { PlusIcon, CloseIcon } from '../shared/icons'
+import { MACROS } from '../shared/macros'
+import { Button, Chip, TextField } from '../shared/ui'
+
+export type FoodFormInitial = Partial<FoodDraft> & { id?: string }
+
+type UnitRow = { key: number; label: string; grams: string }
+
+const NUTRIENT_FIELDS: { key: keyof Nutrients; label: string; dot?: string }[] = [
+  { key: 'kcal', label: 'kcal' },
+  ...MACROS.map((m) => ({ key: m.key, label: m.label, dot: m.color })),
+]
+
+const toText = (n: number | undefined) => (n === undefined ? '' : String(n))
+
+let unitKey = 0
+
+/**
+ * Create or edit a food. Nutrients are per 100 g (or ml). kcal is required; an empty macro
+ * counts as 0, and anything that does not parse (negative, letters) disables saving.
+ */
+export function FoodForm({
+  initial,
+  notice,
+  onSaved,
+  submitLabel = 'Save food',
+}: {
+  initial?: FoodFormInitial
+  /** Message shown above the form, e.g. why the scanner sent the owner here. */
+  notice?: string
+  onSaved: (food: Food) => void
+  submitLabel?: string
+}) {
+  const [name, setName] = useState(initial?.name ?? '')
+  const [nameOriginal, setNameOriginal] = useState(initial?.nameOriginal ?? '')
+  const [barcode, setBarcode] = useState(initial?.barcode ?? '')
+  const [per, setPer] = useState<'g' | 'ml'>(initial?.per ?? 'g')
+  const [values, setValues] = useState<Record<keyof Nutrients, string>>(() => ({
+    kcal: toText(initial?.per100?.kcal),
+    protein: toText(initial?.per100?.protein),
+    carbs: toText(initial?.per100?.carbs),
+    fat: toText(initial?.per100?.fat),
+    fibre: toText(initial?.per100?.fibre),
+  }))
+  const [units, setUnits] = useState<UnitRow[]>(() =>
+    (initial?.units ?? []).map((u) => ({ key: ++unitKey, label: u.label, grams: String(u.grams) })),
+  )
+  const [saving, setSaving] = useState(false)
+
+  const parsed = useMemo(() => {
+    const per100 = {} as Nutrients
+    const invalid = new Set<keyof Nutrients>()
+    for (const { key } of NUTRIENT_FIELDS) {
+      const raw = values[key]
+      if (raw.trim() === '' && key !== 'kcal') {
+        per100[key] = 0
+        continue
+      }
+      const n = parseNutrient(raw)
+      if (n === null) invalid.add(key)
+      else per100[key] = n
+    }
+    const unitErrors = new Set<number>()
+    const parsedUnits = []
+    for (const u of units) {
+      if (!u.label.trim() && !u.grams.trim()) continue
+      const g = parseAmount(u.grams)
+      if (!u.label.trim() || g === null) unitErrors.add(u.key)
+      else parsedUnits.push({ label: u.label.trim(), grams: g })
+    }
+    return { per100, invalid, unitErrors, units: parsedUnits }
+  }, [values, units])
+
+  const canSave = name.trim() !== '' && parsed.invalid.size === 0 && parsed.unitErrors.size === 0 && !saving
+
+  async function save() {
+    if (!canSave) return
+    setSaving(true)
+    try {
+      const food = await foodsRepo.put({
+        ...(initial?.id ? { id: initial.id } : {}),
+        name: name.trim(),
+        ...(nameOriginal.trim() ? { nameOriginal: nameOriginal.trim() } : {}),
+        ...(barcode.trim() ? { barcode: barcode.trim() } : {}),
+        per100: parsed.per100,
+        per,
+        units: parsed.units,
+        source: initial?.source ?? 'manual',
+      })
+      onSaved(food)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const unitWord = per === 'ml' ? 'ml' : 'g'
+
+  return (
+    <form
+      className="flex flex-col gap-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      {notice && <p className="rounded-xl bg-raised px-3.5 py-3 text-[14px] text-secondary">{notice}</p>}
+      {initial?.incomplete && (
+        <p className="rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-3 text-[14px] text-text">
+          Check these values. Some were missing from the food database and are set to 0.
+        </p>
+      )}
+
+      <TextField label="Name" hint="In English" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+      <TextField
+        label="Original name"
+        hint="As printed on the pack, so search finds either"
+        value={nameOriginal}
+        onChange={(e) => setNameOriginal(e.target.value)}
+        autoComplete="off"
+      />
+
+      <div>
+        <div className="mb-1.5 text-[13px] font-semibold text-secondary">Values per</div>
+        <div className="flex gap-1.5">
+          <Chip on={per === 'g'} onClick={() => setPer('g')}>
+            100 g
+          </Chip>
+          <Chip on={per === 'ml'} onClick={() => setPer('ml')}>
+            100 ml
+          </Chip>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        {NUTRIENT_FIELDS.map((f) => (
+          <TextField
+            key={f.key}
+            label={f.label}
+            dot={f.dot}
+            suffix={f.key === 'kcal' ? undefined : 'g'}
+            inputMode="decimal"
+            placeholder={f.key === 'kcal' ? 'Required' : '0'}
+            invalid={parsed.invalid.has(f.key) && values[f.key] !== ''}
+            value={values[f.key]}
+            onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+            className={f.key === 'kcal' ? 'col-span-2' : ''}
+          />
+        ))}
+      </div>
+
+      <div>
+        <div className="mb-1.5 text-[13px] font-semibold text-secondary">Units</div>
+        <div className="flex flex-col gap-2">
+          {units.map((u) => (
+            <div key={u.key} className="flex items-center gap-2">
+              <input
+                aria-label="Unit name"
+                placeholder="piece"
+                value={u.label}
+                onChange={(e) => setUnits((all) => all.map((x) => (x.key === u.key ? { ...x, label: e.target.value } : x)))}
+                className={`min-h-11 min-w-0 flex-1 rounded-xl border bg-chip px-3 outline-none ${
+                  parsed.unitErrors.has(u.key) && !u.label.trim() ? 'border-warn' : 'border-transparent focus:border-accent'
+                }`}
+              />
+              <span className="text-muted">=</span>
+              <div
+                className={`flex min-h-11 w-28 items-center rounded-xl border bg-chip px-3 ${
+                  parsed.unitErrors.has(u.key) && u.label.trim() ? 'border-warn' : 'border-transparent focus-within:border-accent'
+                }`}
+              >
+                <input
+                  aria-label="Unit grams"
+                  inputMode="decimal"
+                  placeholder="50"
+                  value={u.grams}
+                  onChange={(e) =>
+                    setUnits((all) => all.map((x) => (x.key === u.key ? { ...x, grams: e.target.value } : x)))
+                  }
+                  className="w-full min-w-0 bg-transparent outline-none"
+                />
+                <span className="text-[13px] text-muted">{unitWord}</span>
+              </div>
+              <button
+                type="button"
+                aria-label={`Remove unit ${u.label}`.trim()}
+                onClick={() => setUnits((all) => all.filter((x) => x.key !== u.key))}
+                className="flex size-11 items-center justify-center rounded-xl text-muted"
+              >
+                <CloseIcon size={18} />
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            onClick={() => setUnits((all) => [...all, { key: ++unitKey, label: '', grams: '' }])}
+            className="flex min-h-11 items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-line font-semibold text-secondary"
+          >
+            <PlusIcon size={16} />
+            Add unit
+          </button>
+        </div>
+      </div>
+
+      <TextField
+        label="Barcode"
+        inputMode="numeric"
+        value={barcode}
+        onChange={(e) => setBarcode(e.target.value)}
+        autoComplete="off"
+      />
+
+      <Button type="submit" disabled={!canSave} className="mt-1 w-full">
+        {submitLabel}
+      </Button>
+    </form>
+  )
+}
