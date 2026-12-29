@@ -10,7 +10,7 @@ import { mealsRepo } from '../../db/meals'
 import { DAY_TYPE_NAMES } from '../shared/dayTypeNames'
 import { PlusIcon } from '../shared/icons'
 import { MacroFigures, MacroStripe, StackedBar } from '../shared/MacroBars'
-import { Button, Sheet } from '../shared/ui'
+import { Button, ConfirmSheet, Sheet } from '../shared/ui'
 import { useLoad } from '../shared/useLoad'
 import { useToday, type TodayActions } from './useToday'
 
@@ -174,6 +174,7 @@ type Open =
   | { kind: 'menu'; entry: LogEntry }
   | { kind: 'amounts'; entry: LogEntry }
   | { kind: 'swap'; entry: LogEntry }
+  | { kind: 'remove'; entry: LogEntry }
   | { kind: 'daytype' }
   | null
 
@@ -184,7 +185,7 @@ function DayTypeSheet({ current, onSwitch, onClose }: { current: DayType; onSwit
     <Sheet label="Switch day type" onClose={onClose}>
       <h2 className="text-[19px] font-bold">Make today a {DAY_TYPE_NAMES[other].toLowerCase()}?</h2>
       <p className="mt-1 text-[14px] text-secondary">
-        Targets switch to the {otherWord} ones. Also switch to {otherWord} meals? Meals you have ticked and extras stay.
+        Targets switch to the {otherWord} ones. Also switch to {otherWord} meals? Meals you've ticked or changed, and extras, stay.
       </p>
       <div className="mt-4 flex flex-col gap-2">
         <Button onClick={() => onSwitch(other, true)}>Yes, use {otherWord} meals</Button>
@@ -239,9 +240,11 @@ function EntryMenu({
         <Button variant="secondary" onClick={() => onPick('amounts')}>
           Change amounts
         </Button>
-        <Button variant="secondary" onClick={() => onPick('swap')}>
-          Swap for another meal
-        </Button>
+        {entry.planned && (
+          <Button variant="secondary" onClick={() => onPick('swap')}>
+            Swap for another meal
+          </Button>
+        )}
         <Button variant="danger" onClick={() => onPick('remove')}>
           Remove from today
         </Button>
@@ -321,10 +324,7 @@ function TodayBody({
           entry={open.entry}
           onClose={close}
           onPick={(choice) => {
-            if (choice === 'remove') {
-              void actions.removeEntry(open.entry.id)
-              close()
-            } else setOpen({ kind: choice, entry: open.entry })
+            setOpen({ kind: choice, entry: open.entry })
           }}
         />
       )}
@@ -334,10 +334,19 @@ function TodayBody({
           kcalLeft={target - totals.eaten.kcal}
           onClose={close}
           onSave={(grams) => {
-            const entryId = open.entry.id
-            void (async () => {
-              for (const [itemId, g] of grams) await actions.setEntryGrams(entryId, itemId, g)
-            })()
+            void actions.setEntryAmounts(open.entry.id, grams)
+            close()
+          }}
+        />
+      )}
+      {open?.kind === 'remove' && (
+        <ConfirmSheet
+          title={`Remove ${open.entry.name}?`}
+          body="Only today changes."
+          confirmLabel="Remove"
+          onClose={close}
+          onConfirm={() => {
+            void actions.removeEntry(open.entry.id)
             close()
           }}
         />

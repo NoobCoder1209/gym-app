@@ -54,15 +54,24 @@ export function addAdhoc(log: DayLog, food: Food, grams: number): DayLog {
   return withEntries(log, [...log.entries, entry])
 }
 
-/** Adds a food to an existing entry, e.g. an extra yogurt with breakfast. */
+/**
+ * Adds a food to an existing entry, e.g. an extra yogurt with breakfast. Food you add counts now,
+ * so the entry is ticked.
+ */
 export function addToEntry(log: DayLog, entryId: string, food: Food, grams: number): DayLog {
-  return mapEntry(log, entryId, (e) => ({ ...e, items: [...e.items, snapshot(food, grams)] }))
+  return mapEntry(log, entryId, (e) => ({ ...e, items: [...e.items, snapshot(food, grams)], ticked: true, edited: true }))
 }
 
 export function setEntryGrams(log: DayLog, entryId: string, itemId: string, grams: number): DayLog {
+  return setEntryAmounts(log, entryId, new Map([[itemId, grams]]))
+}
+
+/** Sets several item amounts of one entry at once (itemId -> grams). */
+export function setEntryAmounts(log: DayLog, entryId: string, grams: Map<string, number>): DayLog {
   return mapEntry(log, entryId, (e) => ({
     ...e,
-    items: e.items.map((i) => (i.itemId === itemId ? { ...i, grams } : i)),
+    edited: true,
+    items: e.items.map((i) => (grams.has(i.itemId) ? { ...i, grams: grams.get(i.itemId)! } : i)),
   }))
 }
 
@@ -74,6 +83,7 @@ export function replaceEntry(log: DayLog, entryId: string, meal: Meal, foods: Ma
     items: mealItems(meal, foods),
     sourceMealId: meal.id,
     ticked: false,
+    edited: true,
   }))
 }
 
@@ -85,9 +95,9 @@ export function removeEntry(log: DayLog, entryId: string): DayLog {
 }
 
 /**
- * Switch today between training and rest. With `swapMeals`, planned entries not yet ticked are
- * replaced by the new day type's meals; ticked and ad-hoc entries stay. A new meal that is
- * already on the day as a ticked entry is not added twice.
+ * Switch today between training and rest. With `swapMeals`, planned entries not yet ticked or
+ * changed are replaced by the new day type's meals; ticked, edited and ad-hoc entries stay. A new
+ * meal that is already on the day as a kept entry is not added twice.
  */
 export function switchDayType(
   log: DayLog,
@@ -97,7 +107,7 @@ export function switchDayType(
   foods: Map<string, Food>,
 ): DayLog {
   if (!swapMeals) return { ...log, dayType: dayType.id }
-  const kept = log.entries.filter((e) => e.ticked || !e.planned)
+  const kept = log.entries.filter((e) => e.ticked || e.edited || !e.planned)
   const keptMeals = new Set(kept.filter((e) => e.planned).map((e) => e.sourceMealId))
   const added = plannedEntries(dayType, meals, foods).filter((e) => !keptMeals.has(e.sourceMealId))
   return { ...log, dayType: dayType.id, entries: [...kept, ...added] }

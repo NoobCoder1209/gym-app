@@ -5,6 +5,7 @@ import {
   buildDayLog,
   removeEntry,
   replaceEntry,
+  setEntryAmounts,
   setEntryGrams,
   switchDayType,
   toggleEntry,
@@ -184,5 +185,54 @@ describe('switchDayType', () => {
     const next = switchDayType(log, rest, false, meals, foods)
     expect(next.dayType).toBe('rest')
     expect(next.entries).toEqual(log.entries)
+  })
+})
+
+describe('review fixes', () => {
+  const base = () => buildDayLog('2026-12-30', training, meals, foods)
+
+  it('adding a food to an unticked planned meal ticks it, so it counts now', () => {
+    const log = base()
+    const next = addToEntry(log, log.entries[2].id, oats, 50)
+    expect(next.entries[2].ticked).toBe(true)
+    expect(next.entries[2].edited).toBe(true)
+    expect(dayTotals(next).eaten.kcal).toBe(200 + 200)
+  })
+
+  it('a meal with an added food survives a swap to rest-day meals', () => {
+    const log = base()
+    const next = switchDayType(addToEntry(log, log.entries[2].id, oats, 50), rest, true, meals, foods)
+    expect(next.entries.map((e) => e.name)).toEqual(['snack', 'breakfast', 'rest-lunch'])
+  })
+
+  it('setEntryGrams and replaceEntry mark the entry edited, and edited entries survive a swap', () => {
+    const log = base()
+    const lunchEntry = log.entries[1]
+    const changed = setEntryGrams(log, lunchEntry.id, lunchEntry.items[0].itemId, 250)
+    expect(changed.entries[1].edited).toBe(true)
+    const replaced = replaceEntry(log, log.entries[2].id, restLunch, foods)
+    expect(replaced.entries[2].edited).toBe(true)
+
+    const swapped = switchDayType(changed, rest, true, meals, foods)
+    expect(swapped.entries.map((e) => [e.name, e.ticked])).toEqual([
+      ['lunch', false],
+      ['breakfast', false],
+      ['rest-lunch', false],
+    ])
+  })
+
+  it('setEntryAmounts changes several items at once', () => {
+    const log = base()
+    const e = log.entries[1]
+    const next = setEntryAmounts(
+      log,
+      e.id,
+      new Map([
+        [e.items[0].itemId, 100],
+        [e.items[1].itemId, 50],
+      ]),
+    )
+    expect(next.entries[1].items.map((i) => i.grams)).toEqual([100, 50])
+    expect(next.entries[1].edited).toBe(true)
   })
 })

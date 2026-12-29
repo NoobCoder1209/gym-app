@@ -6,6 +6,7 @@ import {
   buildDayLog,
   removeEntry,
   replaceEntry,
+  setEntryAmounts,
   setEntryGrams,
   switchDayType,
   toggleEntry,
@@ -24,12 +25,23 @@ async function foodMap(): Promise<Map<string, Food>> {
   return new Map((await db.foods.toArray()).map((f) => [f.id, f]))
 }
 
+async function build(date: string, dayType: DayType): Promise<DayLog> {
+  const [meals, foods] = await Promise.all([mealsRepo.all(), foodMap()])
+  return buildDayLog(date, dayType, meals, foods)
+}
+
 async function loadDay(date: string): Promise<{ log: DayLog; dayType: DayType }> {
-  const log = await dayLogsRepo.getOrCreate(date, async () => {
-    const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(DEFAULT_DAY_TYPE), mealsRepo.all(), foodMap()])
-    return buildDayLog(date, dayType, meals, foods)
-  })
-  return { log, dayType: await dayTypesRepo.get(log.dayType) }
+  let log = await dayLogsRepo.getOrCreate(date, async () => build(date, await dayTypesRepo.get(DEFAULT_DAY_TYPE)))
+  const dayType = await dayTypesRepo.get(log.dayType)
+  // First run: the day was created before any default meals existed. Fill it in now.
+  if (log.entries.length === 0 && dayType.mealIds.length > 0) {
+    const rebuilt = await build(date, dayType)
+    if (rebuilt.entries.length > 0) {
+      log = rebuilt
+      await dayLogsRepo.put(log)
+    }
+  }
+  return { log, dayType }
 }
 
 /** Milliseconds until just after the next local midnight. */
@@ -46,6 +58,8 @@ export function useToday() {
   const [date, setDate] = useState(() => localDate())
   const [state, setState] = useState<{ log: DayLog; dayType: DayType } | null>(null)
   const current = useRef<DayLog | null>(null)
+  const dateRef = useRef(date)
+  const loading = useRef<Promise<unknown> | null>(null)
 
   useEffect(() => {
     const check = () => setDate(localDate())
@@ -62,13 +76,14 @@ export function useToday() {
 
   useEffect(() => {
     let live = true
+    dateRef.current = date
     // Never apply edits to the previous day's log while the new one loads.
     if (current.current?.date !== date) current.current = null
-    void loadDay(date).then((s) => {
-      if (!live) return
-      current.current = s.log
-      setState(s)
+    const p = loadDay(date).then((s) => {
+      if (s.log.date === dateRef.current && (live || current.current?.date !== s.log.date)) current.current = s.log
+      if (live) setState(s)
     })
+    loading.current = p
     return () => {
       live = false
     }
@@ -82,6 +97,10 @@ export function useToday() {
 
   const apply = useCallback(
     async (fn: (log: DayLog) => DayLog) => {
+      // During the first load or a day rollover, wait for the day instead of dropping the action.
+      for (let i = 0; i < 3 && (!current.current || current.current.date !== dateRef.current); i++) {
+        await loading.current
+      }
       const log = current.current
       if (log) await commit(fn(log))
     },
@@ -95,6 +114,7 @@ export function useToday() {
       addToEntry: (entryId: string, food: Food, grams: number) => apply((l) => addToEntry(l, entryId, food, grams)),
       setEntryGrams: (entryId: string, itemId: string, grams: number) =>
         apply((l) => setEntryGrams(l, entryId, itemId, grams)),
+      setEntryAmounts: (entryId: string, grams: Map<string, number>) => apply((l) => setEntryAmounts(l, entryId, grams)),
       removeEntry: (entryId: string) => apply((l) => removeEntry(l, entryId)),
       replaceEntry: async (entryId: string, meal: Meal) => {
         const foods = await foodMap()
@@ -102,6 +122,7 @@ export function useToday() {
       },
       switchDayType: async (id: DayTypeId, swapMeals: boolean) => {
         const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), foodMap()])
+        await loading.current
         const log = current.current
         if (log) await commit(switchDayType(log, dayType, swapMeals, meals, foods), dayType)
       },

@@ -1,9 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { localDate } from '../../core/date'
 import type { Food } from '../../core/types'
+import { db } from '../../db/db'
 import { dayLogsRepo } from '../../db/dayLogs'
 import { dayTypesRepo } from '../../db/dayTypes'
 import { mealsRepo } from '../../db/meals'
@@ -223,5 +225,67 @@ describe('PortionSheet', () => {
   it('shows No limit for a zero-kcal food', () => {
     render(<PortionSheet food={food({ per100: nutrients(0) })} kcalLeftNow={980} onConfirm={() => {}} onClose={() => {}} />)
     expect(screen.getByText('No limit')).toBeInTheDocument()
+  })
+})
+
+describe('TodayPage under StrictMode', () => {
+  it('creates exactly one log with one entry per default meal', async () => {
+    await seedTrainingMeals([
+      ['Breakfast', 520],
+      ['Lunch', 900],
+    ])
+    render(
+      <StrictMode>
+        <MemoryRouter>
+          <TodayPage />
+        </MemoryRouter>
+      </StrictMode>,
+    )
+    await screen.findByRole('checkbox', { name: 'Lunch' })
+    const logs = await db.dayLogs.toArray()
+    expect(logs).toHaveLength(1)
+    expect(logs[0].entries.map((e) => e.name)).toEqual(['Breakfast', 'Lunch'])
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+  })
+})
+
+describe('TodayPage entry menu', () => {
+  it('hides swap for extras and confirms before removing', async () => {
+    const user = userEvent.setup()
+    await seedTrainingMeals([['Breakfast', 520]])
+    const banana = await seedFood('Banana', nutrients(89))
+    renderToday()
+    await screen.findByRole('checkbox', { name: 'Breakfast' })
+    const log = (await dayLogsRepo.get(localDate()))!
+    await dayLogsRepo.put({
+      ...log,
+      entries: [
+        ...log.entries,
+        {
+          id: 'x1',
+          name: 'Banana',
+          planned: false,
+          ticked: false,
+          items: [{ itemId: 'i1', foodId: banana.id, foodName: 'Banana', grams: 100, per100: banana.per100 }],
+        },
+      ],
+    })
+    cleanup()
+    renderToday()
+    await user.click(await screen.findByRole('button', { name: 'Options for Banana' }))
+    expect(screen.queryByRole('button', { name: 'Swap for another meal' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove from today' }))
+    expect(await screen.findByRole('dialog', { name: 'Remove Banana?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Options for Banana' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Options for Banana' })).not.toBeInTheDocument())
+  })
+
+  it('explains that ticked and changed meals stay when switching day type', async () => {
+    const user = userEvent.setup()
+    await seedTrainingMeals([['Breakfast', 520]])
+    renderToday()
+    await user.click(await screen.findByRole('button', { name: 'Training day, change' }))
+    expect(screen.getByText(/Meals you've ticked or changed, and extras, stay\./)).toBeInTheDocument()
   })
 })
