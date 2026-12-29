@@ -3,6 +3,7 @@ import { DayTypePage } from '../features/daytypes/DayTypePage'
 import { MealEditPage, MealListPage } from '../features/meals/MealList'
 import { FoodEditPage, FoodListPage } from '../features/foods/FoodList'
 import { PlanPage } from '../features/plan/PlanPage'
+import { ScanPage } from '../features/scan/ScanPage'
 import { TodayPage } from '../features/today/TodayPage'
 import { TabBar } from './TabBar'
 
@@ -28,7 +29,7 @@ export function App() {
         <Routes>
           <Route path="/" element={<TodayPage />} />
           <Route path="/calendar" element={<Placeholder title="Calendar" />} />
-          <Route path="/scan" element={<Placeholder title="Scan" />} />
+          <Route path="/scan" element={<ScanPage />} />
           <Route path="/plan" element={<PlanPage />} />
           <Route path="/plan/days/:id" element={<DayTypePage />} />
           <Route path="/plan/meals" element={<MealListPage />} />
