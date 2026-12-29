@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -60,4 +60,36 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(await foodsRepo.all()).toHaveLength(1)
   })
+
+  it('falls back to a download when the share sheet is not allowed', async () => {
+    const user = userEvent.setup()
+    Object.assign(navigator, {
+      canShare: () => true,
+      share: vi.fn(() => Promise.reject(new DOMException('no gesture', 'NotAllowedError'))),
+    })
+    const create = vi.fn(() => 'blob:backup')
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderSettings()
+    await user.click(screen.getByRole('button', { name: /Export a backup/ }))
+    expect(await screen.findByText(/Backup saved/)).toBeInTheDocument()
+    expect(click).toHaveBeenCalledTimes(1)
+    Object.assign(navigator, { canShare: undefined, share: undefined })
+  })
+
+  it('offers to export the current data before replacing it', async () => {
+    const user = userEvent.setup()
+    await seedFood('Rice', nutrients(130))
+    const file = new File([await exportAll()], 'gym-backup.json', { type: 'application/json' })
+    const create = vi.fn(() => 'blob:backup')
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() })
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    renderSettings()
+    await user.upload(screen.getByLabelText(/Restore from a backup/), file)
+    const sheet = await screen.findByRole('dialog', { name: 'Replace your data?' })
+    await user.click(within(sheet).getByRole('button', { name: 'Export current data first' }))
+    expect(create).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('dialog', { name: 'Replace your data?' })).toBeInTheDocument()
+  })
 })
+

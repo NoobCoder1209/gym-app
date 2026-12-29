@@ -30,15 +30,56 @@ export async function exportAll(): Promise<Blob> {
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-function records<T>(value: unknown, table: string, key: string): T[] {
-  if (!Array.isArray(value)) throw new BackupError(`The backup has no ${table} list.`)
-  for (const r of value) {
-    if (!isObj(r) || typeof r[key] !== 'string' || !r[key]) throw new BackupError(`The backup has a broken ${table} record.`)
-  }
-  return value as T[]
+const NUTRIENTS = ['kcal', 'protein', 'carbs', 'fat', 'fibre'] as const
+const DAY_TYPES = new Set(['training', 'rest'])
+const DATE = /^\d{4}-\d{2}-\d{2}$/
+
+const isText = (v: unknown): v is string => typeof v === 'string' && v.length > 0
+const isPositive = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0
+const isNutrients = (v: unknown) =>
+  isObj(v) && NUTRIENTS.every((k) => typeof v[k] === 'number' && Number.isFinite(v[k]) && (v[k] as number) >= 0)
+
+function check(ok: boolean, what: string): void {
+  if (!ok) throw new BackupError(`The backup has a broken ${what}. Nothing was changed.`)
 }
 
-/** Parses and checks a backup file without changing anything. */
+function list(value: unknown, what: string): unknown[] {
+  check(Array.isArray(value), `${what} list`)
+  return value as unknown[]
+}
+
+function checkFood(f: unknown) {
+  check(isObj(f) && isText(f.id) && typeof f.name === 'string' && isNutrients(f.per100), 'food')
+  const food = f as Record<string, unknown>
+  check(food.per === 'g' || food.per === 'ml', 'food')
+  for (const u of list(food.units, 'food units')) check(isObj(u) && typeof u.label === 'string' && isPositive(u.grams), 'food unit')
+}
+
+function checkMeal(m: unknown) {
+  check(isObj(m) && isText(m.id) && typeof m.name === 'string', 'meal')
+  for (const i of list((m as Record<string, unknown>).items, 'meal items')) check(isObj(i) && isText(i.foodId) && isPositive(i.grams), 'meal item')
+}
+
+function checkDayType(d: unknown) {
+  check(isObj(d) && DAY_TYPES.has(d.id as string) && isNutrients(d.targets), 'day type')
+  for (const id of list((d as Record<string, unknown>).mealIds, 'day type meals')) check(isText(id), 'day type meal')
+}
+
+function checkDayLog(l: unknown) {
+  check(isObj(l) && typeof l.date === 'string' && DATE.test(l.date) && DAY_TYPES.has(l.dayType as string), 'day')
+  for (const e of list((l as Record<string, unknown>).entries, 'day entries')) {
+    check(isObj(e) && isText(e.id) && typeof e.name === 'string', 'day entry')
+    check(typeof (e as Record<string, unknown>).planned === 'boolean' && typeof (e as Record<string, unknown>).ticked === 'boolean', 'day entry')
+    for (const i of list((e as Record<string, unknown>).items, 'day entry items')) {
+      check(isObj(i) && isText(i.itemId) && isText(i.foodId) && isPositive(i.grams) && isNutrients(i.per100), 'day entry item')
+    }
+  }
+}
+
+/**
+ * Parses and checks a backup file without changing anything. Every record is checked deeply, so a
+ * bad file is rejected as a whole instead of being restored and breaking the app later.
+ */
 export async function readBackup(file: Blob): Promise<Backup> {
   let data: unknown
   try {
@@ -47,13 +88,21 @@ export async function readBackup(file: Blob): Promise<Backup> {
     throw new BackupError('This file is not a backup from this app.')
   }
   if (!isObj(data) || data.version !== BACKUP_VERSION) throw new BackupError('This file is not a backup from this app.')
+  const foods = list(data.foods, 'foods')
+  const meals = list(data.meals, 'meals')
+  const dayTypes = list(data.dayTypes, 'day types')
+  const dayLogs = list(data.dayLogs, 'days')
+  foods.forEach(checkFood)
+  meals.forEach(checkMeal)
+  dayTypes.forEach(checkDayType)
+  dayLogs.forEach(checkDayLog)
   return {
     version: BACKUP_VERSION,
     exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : '',
-    foods: records<Food>(data.foods, 'foods', 'id'),
-    meals: records<Meal>(data.meals, 'meals', 'id'),
-    dayTypes: records<DayType>(data.dayTypes, 'day types', 'id'),
-    dayLogs: records<DayLog>(data.dayLogs, 'days', 'date'),
+    foods: foods as Food[],
+    meals: meals as Meal[],
+    dayTypes: dayTypes as DayType[],
+    dayLogs: dayLogs as DayLog[],
   }
 }
 

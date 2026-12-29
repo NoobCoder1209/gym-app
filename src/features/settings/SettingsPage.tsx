@@ -9,12 +9,22 @@ const plural = (n: number, one: string, many = `${one}s`) => `${formatInt(n)} ${
 
 type Status = { tone: 'ok' | 'error'; text: string } | null
 
-/** Offers the iOS share sheet (Save to Files, iCloud) when possible, else a normal download. */
+const errorName = (e: unknown) => (typeof e === 'object' && e !== null && 'name' in e ? String(e.name) : '')
+
+/**
+ * Offers the iOS share sheet (Save to Files, iCloud) when possible, else a normal download.
+ * If sharing fails for any reason other than the owner dismissing it (for example
+ * `NotAllowedError` when iOS no longer counts the tap as a user gesture), it downloads instead.
+ */
 async function saveFile(blob: Blob, name: string): Promise<void> {
   const file = new File([blob], name, { type: 'application/json' })
   if (navigator.canShare?.({ files: [file] })) {
-    await navigator.share({ files: [file], title: 'Gym backup' })
-    return
+    try {
+      await navigator.share({ files: [file], title: 'Gym backup' })
+      return
+    } catch (e) {
+      if (errorName(e) === 'AbortError') throw e
+    }
   }
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
@@ -38,7 +48,7 @@ export function SettingsPage() {
       await saveFile(await exportAll(), `gym-backup-${localDate()}.json`)
       setStatus({ tone: 'ok', text: 'Backup saved. Keep it somewhere off this phone, like iCloud Drive.' })
     } catch (e) {
-      if (e instanceof Error && e.name === 'AbortError') return // share sheet dismissed
+      if (errorName(e) === 'AbortError') return // share sheet dismissed
       setStatus({ tone: 'error', text: 'The backup could not be saved.' })
     }
   }
@@ -114,6 +124,9 @@ export function SettingsPage() {
             {plural(pending.dayLogs.length, 'day')}. Everything on this phone now is replaced by it.
           </p>
           <div className="mt-4 flex flex-col gap-2">
+            <Button variant="secondary" disabled={busy} onClick={() => void onExport()}>
+              Export current data first
+            </Button>
             <Button variant="danger" disabled={busy} onClick={() => void onRestore()}>
               Replace my data
             </Button>
