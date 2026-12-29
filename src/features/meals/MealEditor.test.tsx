@@ -338,3 +338,26 @@ describe('MealEditor switching modes', () => {
     expect(kcal).toHaveValue('200')
   })
 })
+
+describe('MealEditor from typed totals to foods', () => {
+  it('warns, keeps Save disabled until a food is added, and deletes nothing', async () => {
+    const user = userEvent.setup()
+    const meal = await mealsRepo.put({ name: 'Pizza', items: [], entered: true })
+    const food = await seedFood('Pizza', nutrients(900), { units: [{ label: 'portion', grams: 100 }], mealId: meal.id })
+    const full = await mealsRepo.put({ ...meal, items: [{ foodId: food.id, grams: 100 }] })
+    render(
+      <MemoryRouter>
+        <MealEditor meal={full} enteredFood={food} />
+      </MemoryRouter>,
+    )
+    await user.click(screen.getByRole('button', { name: 'Build from foods' }))
+    expect(screen.getByText('Saving replaces the totals you entered.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save meal' })).toBeDisabled()
+    expect((await foodsRepo.get(food.id))?.deletedAt).toBeUndefined()
+    expect((await mealsRepo.get(meal.id))?.entered).toBe(true)
+
+    await user.click(screen.getByRole('button', { name: 'Enter totals' }))
+    expect(screen.queryByText('Saving replaces the totals you entered.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save meal' })).toBeEnabled()
+  })
+})

@@ -140,8 +140,14 @@ export function MealEditor({
     foods,
   )
   const totals = mode === 'totals' ? (typedTotals ?? { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0 }) : builtTotals
+  // Turning a typed-totals meal into a food-built one needs at least one food, or saving would
+  // throw the typed totals away for an empty meal.
+  const replacingTotals = mode === 'foods' && Boolean(meal?.entered)
   const valid =
-    name.trim() !== '' && (mode === 'totals' ? typedTotals !== null : parsed.every((r) => r.value !== null))
+    name.trim() !== '' &&
+    (mode === 'totals'
+      ? typedTotals !== null
+      : parsed.every((r) => r.value !== null) && (!replacingTotals || parsed.length > 0))
 
   function switchMode(next: 'foods' | 'totals') {
     if (next === mode) return
@@ -269,6 +275,11 @@ export function MealEditor({
         </div>
       ) : (
         <div>
+          {replacingTotals && (
+            <p className="mb-3 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-2.5 text-[13px]">
+              Saving replaces the totals you entered.
+            </p>
+          )}
           <div className="mb-1 flex items-center justify-between">
             <h2 className="text-[13px] font-bold text-secondary">Foods</h2>
             {rows.length > 0 && (
