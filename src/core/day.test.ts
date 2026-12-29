@@ -235,4 +235,11 @@ describe('review fixes', () => {
     expect(next.entries[1].items.map((i) => i.grams)).toEqual([100, 50])
     expect(next.entries[1].edited).toBe(true)
   })
+
+  it('setEntryAmounts with unchanged amounts does not mark the entry edited', () => {
+    const log = base()
+    const e = log.entries[1]
+    const same = new Map(e.items.map((i) => [i.itemId, i.grams] as [string, number]))
+    expect(setEntryAmounts(log, e.id, same).entries[1].edited).toBeFalsy()
+  })
 })

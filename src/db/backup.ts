@@ -48,10 +48,13 @@ function list(value: unknown, what: string): unknown[] {
   return value as unknown[]
 }
 
+const optionalText = (v: unknown) => v === undefined || typeof v === 'string'
+
 function checkFood(f: unknown) {
   check(isObj(f) && isText(f.id) && typeof f.name === 'string' && isNutrients(f.per100), 'food')
   const food = f as Record<string, unknown>
   check(food.per === 'g' || food.per === 'ml', 'food')
+  check(optionalText(food.nameOriginal) && optionalText(food.barcode), 'food')
   for (const u of list(food.units, 'food units')) check(isObj(u) && typeof u.label === 'string' && isPositive(u.grams), 'food unit')
 }
 
@@ -71,7 +74,7 @@ function checkDayLog(l: unknown) {
     check(isObj(e) && isText(e.id) && typeof e.name === 'string', 'day entry')
     check(typeof (e as Record<string, unknown>).planned === 'boolean' && typeof (e as Record<string, unknown>).ticked === 'boolean', 'day entry')
     for (const i of list((e as Record<string, unknown>).items, 'day entry items')) {
-      check(isObj(i) && isText(i.itemId) && isText(i.foodId) && isPositive(i.grams) && isNutrients(i.per100), 'day entry item')
+      check(isObj(i) && isText(i.itemId) && isText(i.foodId) && typeof i.foodName === 'string' && isPositive(i.grams) && isNutrients(i.per100), 'day entry item')
     }
   }
 }

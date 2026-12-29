@@ -32,6 +32,22 @@ describe('useToday', () => {
     expect((await dayLogsRepo.get('2026-12-30'))?.entries).toHaveLength(1)
   })
 
+  it('keeps a day the owner emptied on purpose empty after remount', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 30, 9, 0))
+    await seedBreakfast()
+    const first = renderHook(() => useToday())
+    await waitFor(() => expect(first.result.current.log?.entries).toHaveLength(1))
+    const id = first.result.current.log!.entries[0].id
+    await act(() => first.result.current.actions.removeEntry(id))
+    first.unmount()
+
+    const again = renderHook(() => useToday())
+    await waitFor(() => expect(again.result.current.log).toBeTruthy())
+    expect(again.result.current.log?.entries).toEqual([])
+    expect((await dayLogsRepo.get('2026-12-30'))?.entries).toEqual([])
+  })
+
   it('applies an action fired during the midnight rollover to the new day', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     vi.setSystemTime(new Date(2026, 11, 30, 23, 59))

@@ -68,11 +68,14 @@ export function setEntryGrams(log: DayLog, entryId: string, itemId: string, gram
 
 /** Sets several item amounts of one entry at once (itemId -> grams). */
 export function setEntryAmounts(log: DayLog, entryId: string, grams: Map<string, number>): DayLog {
-  return mapEntry(log, entryId, (e) => ({
-    ...e,
-    edited: true,
-    items: e.items.map((i) => (grams.has(i.itemId) ? { ...i, grams: grams.get(i.itemId)! } : i)),
-  }))
+  return mapEntry(log, entryId, (e) => {
+    const changed = e.items.some((i) => grams.has(i.itemId) && grams.get(i.itemId) !== i.grams)
+    return {
+      ...e,
+      edited: e.edited || changed || undefined,
+      items: e.items.map((i) => (grams.has(i.itemId) ? { ...i, grams: grams.get(i.itemId)! } : i)),
+    }
+  })
 }
 
 /** Swap today's entry for another saved meal. It stays planned (or not) and needs ticking again. */

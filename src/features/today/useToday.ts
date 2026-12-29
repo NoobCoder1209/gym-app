@@ -34,7 +34,7 @@ async function loadDay(date: string): Promise<{ log: DayLog; dayType: DayType }>
   let log = await dayLogsRepo.getOrCreate(date, async () => build(date, await dayTypesRepo.get(DEFAULT_DAY_TYPE)))
   const dayType = await dayTypesRepo.get(log.dayType)
   // First run: the day was created before any default meals existed. Fill it in now.
-  if (log.entries.length === 0 && dayType.mealIds.length > 0) {
+  if (!log.touched && log.entries.length === 0 && dayType.mealIds.length > 0) {
     const rebuilt = await build(date, dayType)
     if (rebuilt.entries.length > 0) {
       log = rebuilt
@@ -89,7 +89,8 @@ export function useToday() {
     }
   }, [date])
 
-  const commit = useCallback(async (next: DayLog, dayType?: DayType) => {
+  const commit = useCallback(async (changed: DayLog, dayType?: DayType) => {
+    const next: DayLog = { ...changed, touched: true }
     current.current = next
     setState((s) => (s ? { log: next, dayType: dayType ?? s.dayType } : s))
     await dayLogsRepo.put(next)

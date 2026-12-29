@@ -59,4 +59,6 @@ export type DayLog = {
   dayType: DayTypeId
   entries: LogEntry[]
   updatedAt: number
+  /** Set once the owner changes the day, so an emptied day is not refilled from defaults. */
+  touched?: true
 }
