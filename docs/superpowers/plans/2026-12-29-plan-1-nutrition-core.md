@@ -207,10 +207,10 @@
 ### Task 9: Deploy and install on iPhone
 
 **Files:**
-- Create: `README.md` (replace), `.github/workflows/ci.yml`
+- Create: `README.md` (replace), `.github/workflows/ci.yml`, `.github/workflows/deploy.yml`
 
 - [ ] **Step 1:** Add CI: on push and PR, run `npm ci`, `npm run typecheck`, `npm test` and `npm run build`.
 - [ ] **Step 2:** Push and confirm CI is green (`gh run watch`).
-- [ ] **Step 3 (needs the owner):** Connect the repo to a free static host. The repo is private, so GitHub Pages needs a paid plan; use **Cloudflare Pages** instead (build `npm run build`, output `dist`). The owner logs in and connects the repo, because that can't be done on their behalf.
+- [ ] **Step 3:** Deploy to **GitHub Pages** (the repo is public). Add `.github/workflows/deploy.yml` that builds on push to `main` and publishes `dist` with `actions/deploy-pages`. Set Vite `base: '/gym-app/'` and the PWA manifest `scope`/`start_url` to `/gym-app/`. Enable Pages with `gh api -X POST repos/NoobCoder1209/gym-app/pages -f build_type=workflow`. Expected: `https://noobcoder1209.github.io/gym-app/` serves the app over HTTPS.
 - [ ] **Step 4 (owner, on iPhone):** Open the HTTPS URL in Safari → Share → Add to Home Screen. Launch it, allow the camera, scan one real product and add it to today. Then close and relaunch the app and check the entry is still there.
 - [ ] **Step 5:** Write the README with the dev commands, the deploy URL and the install steps. Commit: `docs: readme, ci and install steps`.
