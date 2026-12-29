@@ -1,0 +1,199 @@
+import { useEffect, useMemo, useState } from 'react'
+import { parseAmount, parseNutrient } from '../../core/amount'
+import { formatInt } from '../../core/format'
+import { mealTotals } from '../../core/meal'
+import type { DayType, DayTypeId, Food, Meal, Nutrients } from '../../core/types'
+import { dayTypesRepo } from '../../db/dayTypes'
+import { foodsRepo } from '../../db/foods'
+import { mealsRepo } from '../../db/meals'
+import { CloseIcon, DownIcon, PlusIcon, UpIcon } from '../shared/icons'
+import { MacroStripe } from '../shared/MacroBars'
+import { MACROS } from '../shared/macros'
+import { Button, Sheet, TextField } from '../shared/ui'
+import { useLoad } from '../shared/useLoad'
+
+const FIELDS: { key: keyof Nutrients; label: string; dot?: string }[] = [
+  { key: 'kcal', label: 'kcal' },
+  ...MACROS.map((m) => ({ key: m.key, label: m.label, dot: m.color })),
+]
+
+function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; foods: Map<string, Food> }) {
+  const [targets, setTargets] = useState<Record<keyof Nutrients, string>>(() => ({
+    kcal: String(dayType.targets.kcal),
+    protein: String(dayType.targets.protein),
+    carbs: String(dayType.targets.carbs),
+    fat: String(dayType.targets.fat),
+    fibre: String(dayType.targets.fibre),
+  }))
+  const live = useMemo(() => new Map(meals.map((m) => [m.id, m])), [meals])
+  const [mealIds, setMealIds] = useState(() => dayType.mealIds.filter((id) => live.has(id)))
+  const [adding, setAdding] = useState(false)
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved'>('idle')
+
+  useEffect(() => {
+    if (status !== 'saved') return
+    const t = setTimeout(() => setStatus('idle'), 2000)
+    return () => clearTimeout(t)
+  }, [status])
+
+  const parsed = {} as Nutrients
+  const invalid = new Set<keyof Nutrients>()
+  for (const f of FIELDS) {
+    // kcal must be a real target; macro targets may be 0.
+    const n = f.key === 'kcal' ? parseAmount(targets[f.key]) : parseNutrient(targets[f.key])
+    if (n === null) invalid.add(f.key)
+    else parsed[f.key] = n
+  }
+  const macroKcal = invalid.size ? null : parsed.protein * 4 + parsed.carbs * 4 + parsed.fat * 9
+
+  const edit = (fn: () => void) => {
+    fn()
+    setStatus('idle')
+  }
+
+  function move(i: number, by: -1 | 1) {
+    edit(() =>
+      setMealIds((ids) => {
+        const next = [...ids]
+        ;[next[i], next[i + by]] = [next[i + by], next[i]]
+        return next
+      }),
+    )
+  }
+
+  async function save() {
+    if (invalid.size) return
+    setStatus('saving')
+    await dayTypesRepo.put({ ...dayType, targets: parsed, mealIds })
+    setStatus('saved')
+  }
+
+  const available = meals.filter((m) => !mealIds.includes(m.id))
+
+  return (
+    <div className="flex flex-col gap-4">
+      <section>
+        <h2 className="mb-2 text-[13px] font-bold text-secondary">Daily targets</h2>
+        <div className="grid grid-cols-2 gap-3">
+          {FIELDS.map((f) => (
+            <TextField
+              key={f.key}
+              label={f.label}
+              dot={f.dot}
+              suffix={f.key === 'kcal' ? undefined : 'g'}
+              inputMode="decimal"
+              invalid={invalid.has(f.key)}
+              value={targets[f.key]}
+              onChange={(e) => edit(() => setTargets((t) => ({ ...t, [f.key]: e.target.value })))}
+              className={f.key === 'kcal' ? 'col-span-2' : ''}
+            />
+          ))}
+        </div>
+        {macroKcal !== null && (
+          <p className="mt-2 text-[12px] text-muted">
+            Protein, carbs and fat add up to {formatInt(macroKcal)} kcal.
+          </p>
+        )}
+      </section>
+
+      <section>
+        <h2 className="mb-1 text-[13px] font-bold text-secondary">Default meals</h2>
+        {mealIds.length === 0 && <p className="py-3 text-[14px] text-muted">No meals yet. Today starts empty.</p>}
+        <ol>
+          {mealIds.map((id, i) => {
+            const m = live.get(id)!
+            const t = mealTotals(m.items, foods)
+            return (
+              <li key={id} className="flex min-h-14 items-center gap-1 border-b border-divider py-1.5">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold">{m.name}</div>
+                  <MacroStripe value={t} />
+                </div>
+                <span className="mr-1 text-[15px] font-bold tabular-nums">{formatInt(t.kcal)}</span>
+                <button
+                  type="button"
+                  aria-label={`Move ${m.name} up`}
+                  disabled={i === 0}
+                  onClick={() => move(i, -1)}
+                  className="flex size-11 items-center justify-center text-muted disabled:opacity-30"
+                >
+                  <UpIcon size={18} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Move ${m.name} down`}
+                  disabled={i === mealIds.length - 1}
+                  onClick={() => move(i, 1)}
+                  className="flex size-11 items-center justify-center text-muted disabled:opacity-30"
+                >
+                  <DownIcon size={18} />
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${m.name}`}
+                  onClick={() => edit(() => setMealIds((ids) => ids.filter((x) => x !== id)))}
+                  className="flex size-11 items-center justify-center text-muted"
+                >
+                  <CloseIcon size={18} />
+                </button>
+              </li>
+            )
+          })}
+        </ol>
+        <button
+          type="button"
+          onClick={() => setAdding(true)}
+          className="mt-3 flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border-[1.5px] border-dashed border-line font-semibold text-secondary"
+        >
+          <PlusIcon size={16} />
+          Add meal
+        </button>
+      </section>
+
+      <Button disabled={invalid.size > 0 || status === 'saving'} onClick={() => void save()} className="w-full">
+        Save
+      </Button>
+      <p role="status" className="-mt-2 h-5 text-center text-[13px] text-fibre">
+        {status === 'saved' ? 'Saved' : ''}
+      </p>
+
+      {adding && (
+        <Sheet label="Add meal" onClose={() => setAdding(false)}>
+          <h2 className="mb-2 text-[19px] font-bold">Add meal</h2>
+          {available.length === 0 && (
+            <p className="py-4 text-[14px] text-muted">
+              {meals.length ? 'Every saved meal is already on this day.' : 'No saved meals yet. Create one under Plan, Meals.'}
+            </p>
+          )}
+          <ul>
+            {available.map((m) => (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    edit(() => setMealIds((ids) => [...ids, m.id]))
+                    setAdding(false)
+                  }}
+                  className="flex min-h-12 w-full items-center justify-between border-b border-divider py-2.5 text-left"
+                >
+                  <span className="font-semibold">{m.name}</span>
+                  <span className="text-[13px] text-muted tabular-nums">{formatInt(mealTotals(m.items, foods).kcal)} kcal</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Sheet>
+      )}
+    </div>
+  )
+}
+
+/** Targets and default meals for one day type. */
+export function DayTypeEditor({ id }: { id: DayTypeId }) {
+  const { data } = useLoad(async () => {
+    const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), foodsRepo.all()])
+    return { dayType, meals, foods: new Map(foods.map((f) => [f.id, f])) }
+  }, [id])
+  if (!data || data.dayType.id !== id) return null
+  return <Form key={id} dayType={data.dayType} meals={data.meals} foods={data.foods} />
+}
