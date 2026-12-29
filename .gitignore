@@ -11,3 +11,6 @@ secrets.*
 credentials.*
 *.key
 *.pem
+*.local
+dev-dist/
+.playwright-mcp/
