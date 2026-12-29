@@ -4,6 +4,7 @@ import { MealEditPage, MealListPage } from '../features/meals/MealList'
 import { FoodEditPage, FoodListPage } from '../features/foods/FoodList'
 import { PlanPage } from '../features/plan/PlanPage'
 import { ScanPage } from '../features/scan/ScanPage'
+import { SettingsPage } from '../features/settings/SettingsPage'
 import { TodayPage } from '../features/today/TodayPage'
 import { TabBar } from './TabBar'
 
@@ -38,7 +39,7 @@ export function App() {
           <Route path="/plan/foods" element={<FoodListPage />} />
           <Route path="/plan/foods/new" element={<FoodEditPage />} />
           <Route path="/plan/foods/:id" element={<FoodEditPage />} />
-          <Route path="/settings" element={<Placeholder title="Settings" />} />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<Placeholder title="Not found" />} />
         </Routes>
       </main>
