@@ -11,7 +11,7 @@ A personal calorie, macro and training-day app. It's an installable web app (PWA
 3. Launch it from the home screen icon. Allow camera access the first time you scan a barcode.
    - iOS may ask for camera access again after the app has been closed for a while. That's normal for home-screen web apps.
 
-Data is stored on the phone. Until cloud sync arrives (Plan 2), use **Settings → Export** now and then as a backup.
+Data is stored on the phone. A backup export in Settings is coming in the next update, and cloud sync after that (Plan 2).
 
 ## Development
 
@@ -22,7 +22,7 @@ npm test           # unit and component tests (Vitest)
 npm run typecheck
 npm run lint
 npm run build      # outputs dist/
-npm run preview    # serve the production build
+npm run preview    # serve the production build at http://localhost:4173/gym-app/
 ```
 
 Every push to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`. Pull requests run `.github/workflows/ci.yml`.
