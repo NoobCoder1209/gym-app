@@ -1,0 +1,193 @@
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  .grp{margin-top:26px}
+  .phones{display:flex;gap:26px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+  .pick{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:18px;border:2px solid transparent;transition:border-color .2s}
+  .pick.selected{border-color:#3b82f6}
+  .pick h3{margin:4px 0 0}
+  .pick p{margin:0;max-width:290px;font-size:13px;opacity:.8;text-align:center}
+  .ph{width:300px;height:640px;border-radius:40px;overflow:hidden;position:relative;box-shadow:0 24px 60px rgba(0,0,0,.4);border:7px solid #050607;background:#16181c;color:#e9ebee;font-family:Manrope,sans-serif;font-size:14px}
+  .tabs{position:absolute;left:0;right:0;bottom:0;height:66px;background:#1c1f24;border-top:1px solid #272b31;display:flex;align-items:center;justify-content:space-around;font-size:10px;color:#7d848e;padding-bottom:6px;z-index:5}
+  .tabs div{display:flex;flex-direction:column;align-items:center;gap:3px}
+  .tabs svg{width:20px;height:20px}
+  .tabs .on{color:#e9ebee}
+  .tabs .scan{width:52px;height:52px;border-radius:18px;background:#3b82f6;color:#fff;margin-top:-26px;justify-content:center}
+  .tabs .scan.on{box-shadow:0 0 0 3px #16181c,0 0 0 5px #3b82f6}
+  .cam{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 40%,#3a3530 0,#1d1b19 55%,#0e0d0c 100%)}
+  .pack{position:absolute;left:60px;top:150px;width:170px;height:120px;border-radius:10px;background:linear-gradient(160deg,#e8e2d6,#bfb6a6);transform:rotate(-6deg);opacity:.55}
+  .frame{position:absolute;left:40px;right:40px;top:170px;height:110px;border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.45)}
+  .frame:before{content:"";position:absolute;inset:0;border-radius:18px;border:3px solid #fff}
+  .laser{position:absolute;left:52px;right:52px;top:224px;height:2px;background:#3b82f6;box-shadow:0 0 12px #3b82f6}
+  .hint{position:absolute;left:0;right:0;top:296px;text-align:center;color:#e9ebee;font-size:13px}
+  .topbtns{position:absolute;top:22px;left:18px;right:18px;display:flex;justify-content:space-between}
+  .rb{width:40px;height:40px;border-radius:50%;background:rgba(30,33,38,.8);display:flex;align-items:center;justify-content:center}
+  .rb svg{width:18px;height:18px}
+  .drawer{position:absolute;left:0;right:0;bottom:66px;background:#1e2126;border-radius:24px 24px 0 0;padding:10px 16px 14px;z-index:4}
+  .grab{width:38px;height:4px;border-radius:2px;background:#3a3f47;margin:0 auto 10px}
+  .search{display:flex;align-items:center;gap:8px;background:#272b31;border-radius:12px;padding:10px 12px;color:#7d848e}
+  .search svg{width:16px;height:16px}
+  .lbl{font-size:12px;color:#7d848e;margin:12px 0 4px}
+  .r{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #23262c}
+  .r b{font-weight:600}
+  .r span{color:#7d848e;font-size:13px}
+  .alt{display:flex;gap:8px;margin-top:12px}
+  .alt div{flex:1;text-align:center;padding:11px 0;border-radius:12px;background:#272b31;font-weight:600;font-size:13px}
+  .alt .off{opacity:.45}
+  .pad{padding:20px 18px}
+  .h1{font-size:28px;font-weight:800;letter-spacing:-.03em}
+  .seg{display:flex;background:#1f2329;border-radius:12px;padding:3px;margin-top:12px}
+  .seg div{flex:1;text-align:center;padding:8px 0;border-radius:9px;font-size:13px;font-weight:600;color:#a7adb5}
+  .seg .on{background:#2f343c;color:#e9ebee}
+  .mini{display:flex;height:3px;margin-top:5px;width:120px;gap:2px}
+  .mini i{border-radius:2px}
+  .addbtn{margin-top:14px;text-align:center;padding:12px;border-radius:12px;border:1.5px dashed #3a3f47;color:#a7adb5;font-weight:600}
+  .dt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+  .dt .c{background:#1f2329;border-radius:16px;padding:12px;border:1px solid #2b3038}
+  .dt .c.on{border-color:#3b82f6}
+  .dt .c b{font-size:16px}
+  .dt .c .k{font-size:22px;font-weight:800;margin-top:6px}
+  .dt .c .k small{font-size:12px;color:#7d848e;font-weight:500}
+  .dt .c .m{font-size:11px;color:#7d848e;margin-top:4px;line-height:1.5}
+  .list2 .r{padding:10px 0}
+  .gl{background:#1f2329;border-radius:16px;margin-top:10px;padding:0 14px}
+  .gl .r:last-child{border-bottom:0}
+  .gl .r svg{width:16px;height:16px;color:#7d848e}
+  .gh{font-size:13px;font-weight:700;color:#a7adb5;margin-top:16px}
+  .camhalf{position:relative;height:270px;overflow:hidden}
+  .big{margin-top:14px;height:130px;border-radius:20px;background:#1f2329;border:1px solid #2b3038;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-weight:700}
+  .big svg{width:40px;height:40px;color:#3b82f6}
+  .big span{font-size:12px;color:#7d848e;font-weight:500}
+</style>
+<svg width="0" height="0" style="position:absolute"><defs>
+<symbol id="ic-home" viewBox="0 0 24 24"><path d="M3 12l9-8 9 8M5 10v10h14V10" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="ic-cal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></g></symbol>
+<symbol id="ic-scan" viewBox="0 0 24 24"><path d="M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 8v8M11 8v8M14 8v8M17 8v8" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="ic-plan" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="ic-set" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></g></symbol>
+<symbol id="ic-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="ic-flash" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+<symbol id="ic-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></g></symbol>
+<symbol id="ic-chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2"/></symbol>
+</defs></svg>
+
+<h2>Next two screens: Scan and Plan</h2>
+<p class="subtitle">Pick one of each (top row and bottom row), or tell me what to mix.</p>
+
+<div class="grp"><h3>Scan</h3>
+<div class="phones">
+
+<div class="pick" data-choice="scan-a" onclick="toggleSelect(this)">
+  <div class="ph">
+    <div class="cam"></div><div class="pack"></div><div class="frame"></div><div class="laser"></div>
+    <div class="hint">Point at the barcode</div>
+    <div class="topbtns"><div class="rb"><svg><use href="#ic-x"/></svg></div><div class="rb"><svg><use href="#ic-flash"/></svg></div></div>
+    <div class="drawer">
+      <div class="grab"></div>
+      <div class="search"><svg><use href="#ic-search"/></svg>Search your foods</div>
+      <div class="lbl">Recent</div>
+      <div class="r"><b>Greek yogurt 2%</b><span>97 / 100 g</span></div>
+      <div class="r"><b>Rolled oats</b><span>389 / 100 g</span></div>
+      <div class="alt"><div class="off">Photo of label</div><div>Enter manually</div></div>
+    </div>
+    <div class="tabs"><div><svg><use href="#ic-home"/></svg>Today</div><div><svg><use href="#ic-cal"/></svg>Calendar</div><div class="scan on"><svg><use href="#ic-scan"/></svg></div><div><svg><use href="#ic-plan"/></svg>Plan</div><div><svg><use href="#ic-set"/></svg>Settings</div></div>
+  </div>
+  <h3>A. Camera first</h3>
+  <p>The camera opens straight away. A drawer underneath has search and your recent foods, so re-adding yesterday's yogurt doesn't need a scan.</p>
+</div>
+
+<div class="pick" data-choice="scan-b" onclick="toggleSelect(this)">
+  <div class="ph">
+    <div class="camhalf"><div class="cam"></div><div class="pack" style="top:70px"></div><div class="frame" style="top:90px;height:90px"></div><div class="laser" style="top:134px"></div><div class="hint" style="top:198px">Point at the barcode</div></div>
+    <div class="pad" style="padding-top:14px">
+      <div class="search"><svg><use href="#ic-search"/></svg>Search your foods</div>
+      <div class="lbl">Recent</div>
+      <div class="r"><b>Greek yogurt 2%</b><span>97 / 100 g</span></div>
+      <div class="r"><b>Rolled oats</b><span>389 / 100 g</span></div>
+      <div class="r"><b>Chicken breast</b><span>165 / 100 g</span></div>
+      <div class="alt"><div class="off">Photo of label</div><div>Enter manually</div></div>
+    </div>
+    <div class="tabs"><div><svg><use href="#ic-home"/></svg>Today</div><div><svg><use href="#ic-cal"/></svg>Calendar</div><div class="scan on"><svg><use href="#ic-scan"/></svg></div><div><svg><use href="#ic-plan"/></svg>Plan</div><div><svg><use href="#ic-set"/></svg>Settings</div></div>
+  </div>
+  <h3>B. Split</h3>
+  <p>The camera on top half, your food list below. Both are always visible, but the camera window is smaller.</p>
+</div>
+
+<div class="pick" data-choice="scan-c" onclick="toggleSelect(this)">
+  <div class="ph">
+    <div class="pad">
+      <div class="h1">Add food</div>
+      <div class="search" style="margin-top:12px"><svg><use href="#ic-search"/></svg>Search your foods</div>
+      <div class="big"><svg><use href="#ic-scan"/></svg>Scan a barcode<span>Opens the camera full screen</span></div>
+      <div class="lbl">Recent</div>
+      <div class="r"><b>Greek yogurt 2%</b><span>97 / 100 g</span></div>
+      <div class="r"><b>Rolled oats</b><span>389 / 100 g</span></div>
+      <div class="alt"><div class="off">Photo of label</div><div>Enter manually</div></div>
+    </div>
+    <div class="tabs"><div><svg><use href="#ic-home"/></svg>Today</div><div><svg><use href="#ic-cal"/></svg>Calendar</div><div class="scan on"><svg><use href="#ic-scan"/></svg></div><div><svg><use href="#ic-plan"/></svg>Plan</div><div><svg><use href="#ic-set"/></svg>Settings</div></div>
+  </div>
+  <h3>C. Search first</h3>
+  <p>A calm screen with search and recents. Scanning is one big tap away. Best if you mostly eat the same foods.</p>
+</div>
+</div></div>
+
+<div class="grp"><h3>Plan</h3>
+<div class="phones">
+
+<div class="pick" data-choice="plan-a" onclick="toggleSelect(this)">
+  <div class="ph">
+    <div class="pad">
+      <div class="h1">Plan</div>
+      <div class="seg"><div class="on">Meals</div><div>Day types</div><div>Foods</div></div>
+      <div class="list2" style="margin-top:8px">
+        <div class="r"><div><b>Oats and whey</b><div class="mini"><i style="flex:3;background:#f43f5e"></i><i style="flex:5;background:#f59e0b"></i><i style="flex:2;background:#a855f7"></i></div></div><span>520 kcal</span></div>
+        <div class="r"><div><b>Chicken and rice</b><div class="mini"><i style="flex:4;background:#f43f5e"></i><i style="flex:5;background:#f59e0b"></i><i style="flex:1;background:#a855f7"></i></div></div><span>900 kcal</span></div>
+        <div class="r"><div><b>Greek yogurt</b><div class="mini"><i style="flex:5;background:#f43f5e"></i><i style="flex:2;background:#f59e0b"></i><i style="flex:2;background:#a855f7"></i></div></div><span>180 kcal</span></div>
+        <div class="r"><div><b>Salmon and potatoes</b><div class="mini"><i style="flex:4;background:#f43f5e"></i><i style="flex:3;background:#f59e0b"></i><i style="flex:3;background:#a855f7"></i></div></div><span>650 kcal</span></div>
+        <div class="r"><div><b>Rest day pasta</b><div class="mini"><i style="flex:2;background:#f43f5e"></i><i style="flex:6;background:#f59e0b"></i><i style="flex:2;background:#a855f7"></i></div></div><span>720 kcal</span></div>
+      </div>
+      <div class="addbtn">New meal</div>
+    </div>
+    <div class="tabs"><div><svg><use href="#ic-home"/></svg>Today</div><div><svg><use href="#ic-cal"/></svg>Calendar</div><div class="scan"><svg><use href="#ic-scan"/></svg></div><div class="on"><svg><use href="#ic-plan"/></svg>Plan</div><div><svg><use href="#ic-set"/></svg>Settings</div></div>
+  </div>
+  <h3>A. Three tabs</h3>
+  <p>Meals, Day types and Foods as a switch at the top, each a clean list in the same style as Today.</p>
+</div>
+
+<div class="pick" data-choice="plan-b" onclick="toggleSelect(this)">
+  <div class="ph">
+    <div class="pad">
+      <div class="h1">Plan</div>
+      <div class="dt">
+        <div class="c on"><b>Training</b><div class="k">2,400 <small>kcal</small></div><div class="m">P 160 · C 280 · F 70<br>4 meals, lands at 2,250</div></div>
+        <div class="c"><b>Rest</b><div class="k">2,100 <small>kcal</small></div><div class="m">P 160 · C 205 · F 70<br>4 meals, lands at 2,050</div></div>
+      </div>
+      <div class="gh">Training day meals</div>
+      <div class="r"><b>Oats and whey</b><span>520</span></div>
+      <div class="r"><b>Chicken and rice</b><span>900</span></div>
+      <div class="r"><b>Greek yogurt</b><span>180</span></div>
+      <div class="r"><b>Salmon and potatoes</b><span>650</span></div>
+      <div class="gl" style="margin-top:14px"><div class="r"><b>All meals</b><svg><use href="#ic-chev"/></svg></div><div class="r"><b>All foods</b><svg><use href="#ic-chev"/></svg></div></div>
+    </div>
+    <div class="tabs"><div><svg><use href="#ic-home"/></svg>Today</div><div><svg><use href="#ic-cal"/></svg>Calendar</div><div class="scan"><svg><use href="#ic-scan"/></svg></div><div class="on"><svg><use href="#ic-plan"/></svg>Plan</div><div><svg><use href="#ic-set"/></svg>Settings</div></div>
+  </div>
+  <h3>B. Your two days</h3>
+  <p>Training and rest day side by side at the top. Tap one to see and edit its meals. It shows straight away whether the planned meals hit the target.</p>
+</div>
+
+<div class="pick" data-choice="plan-c" onclick="toggleSelect(this)">
+  <div class="ph">
+    <div class="pad">
+      <div class="h1">Plan</div>
+      <div class="gh">Days</div>
+      <div class="gl"><div class="r"><div><b>Training day</b><br><span>2,400 kcal, 4 meals</span></div><svg><use href="#ic-chev"/></svg></div><div class="r"><div><b>Rest day</b><br><span>2,100 kcal, 4 meals</span></div><svg><use href="#ic-chev"/></svg></div></div>
+      <div class="gh">Library</div>
+      <div class="gl"><div class="r"><div><b>Meals</b><br><span>7 saved</span></div><svg><use href="#ic-chev"/></svg></div><div class="r"><div><b>Foods</b><br><span>42 saved</span></div><svg><use href="#ic-chev"/></svg></div></div>
+      <div class="gh">Coming later</div>
+      <div class="gl"><div class="r"><div><b>Weekly schedule</b><br><span>Which day is chest, back, rest</span></div><svg><use href="#ic-chev"/></svg></div><div class="r"><div><b>Training sessions</b><br><span>Exercises per session</span></div><svg><use href="#ic-chev"/></svg></div></div>
+    </div>
+    <div class="tabs"><div><svg><use href="#ic-home"/></svg>Today</div><div><svg><use href="#ic-cal"/></svg>Calendar</div><div class="scan"><svg><use href="#ic-scan"/></svg></div><div class="on"><svg><use href="#ic-plan"/></svg>Plan</div><div><svg><use href="#ic-set"/></svg>Settings</div></div>
+  </div>
+  <h3>C. Index</h3>
+  <p>A tidy menu, like iPhone Settings: days, library, and later the schedule. Each item opens its own screen. Scales well as features are added.</p>
+</div>
+</div></div>
