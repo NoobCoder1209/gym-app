@@ -95,7 +95,7 @@ export function PortionSheet({
       </div>
       {source && <div className="mt-0.5 text-[12px] text-muted">{source}</div>}
 
-      <div className="-mx-[18px] mt-3.5 flex gap-1.5 overflow-x-auto px-[18px] pb-0.5">
+      <div className="no-scrollbar -mx-[18px] mt-3.5 flex gap-1.5 overflow-x-auto px-[18px] pb-0.5">
         {options.map((o) => (
           <Chip key={o.key} on={o.key === unitKey} onClick={() => pickUnit(o)}>
             {o.base ? o.label : `${o.label} ${formatInt(o.grams)} ${baseLabel}`}
@@ -115,11 +115,10 @@ export function PortionSheet({
           value={qty}
           onChange={(e) => setQty(e.target.value)}
           onFocus={(e) => e.target.select()}
-          size={Math.max(2, qty.length)}
           className={`min-w-0 bg-transparent text-[46px] leading-none font-extrabold tracking-[-0.03em] tabular-nums outline-none ${
             valid ? '' : 'text-warn'
           }`}
-          style={{ fontSize: 46 }}
+          style={{ fontSize: 46, width: `${Math.max(1, qty.length) * 0.95}ch` }}
         />
         <span className="text-[16px] text-muted tabular-nums">
           {unitWord}

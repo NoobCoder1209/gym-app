@@ -21,11 +21,13 @@ function formatDate(date: string): string {
   return dateLine.format(new Date(y, m - 1, d))
 }
 
-function Hero({ left, over }: { left: number; over: number }) {
-  const isOver = Math.round(over) > 0
+/** Rounds eaten and target first, so the hero always matches "X eaten of Y" exactly. */
+function Hero({ eaten, target }: { eaten: number; target: number }) {
+  const diff = Math.round(target) - Math.round(eaten)
+  const isOver = diff < 0
   return (
     <div data-testid="hero" className="mt-2.5 text-[54px] leading-none font-extrabold tracking-[-0.04em] tabular-nums">
-      <span className={isOver ? 'text-warn' : ''}>{formatInt(isOver ? over : left)}</span>{' '}
+      <span className={isOver ? 'text-warn' : ''}>{formatInt(Math.abs(diff))}</span>{' '}
       <small className="ml-0.5 text-[17px] font-medium tracking-normal text-muted">{isOver ? 'kcal over' : 'kcal left'}</small>
     </div>
   )
@@ -278,7 +280,7 @@ function TodayBody({
           {DAY_TYPE_NAMES[dayType.id].toLowerCase()}
         </button>
       </div>
-      <Hero left={totals.left.kcal} over={totals.over.kcal} />
+      <Hero eaten={totals.eaten.kcal} target={target} />
       <p className="mt-1.5 text-[13px] text-secondary">
         {formatInt(totals.eaten.kcal)} eaten of {formatInt(target)}. Everything planned lands at {formatInt(totals.planned.kcal)}.
       </p>

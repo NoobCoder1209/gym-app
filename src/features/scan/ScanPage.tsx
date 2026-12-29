@@ -191,7 +191,7 @@ export function ScanPage() {
     )
   }
 
-  const kcalLeftNow = totals && dayType ? dayType.targets.kcal - totals.eaten.kcal : 0
+  const kcalLeftNow = totals && dayType ? Math.round(dayType.targets.kcal) - Math.round(totals.eaten.kcal) : 0
 
   return (
     <div className="px-5 pt-5 pb-4">

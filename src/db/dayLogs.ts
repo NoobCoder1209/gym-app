@@ -21,12 +21,14 @@ export const dayLogsRepo = {
     })
   },
 
-  /** Grams of the most recent portion logged for a food, on any day. */
+  /** Grams of the most recent portion eaten of a food (ticked or ad-hoc), on any day. */
   async lastGramsFor(foodId: string): Promise<number | undefined> {
     const logs = await db.dayLogs.reverse().toArray()
     for (const log of logs) {
       for (let e = log.entries.length - 1; e >= 0; e--) {
-        const items = log.entries[e].items
+        const entry = log.entries[e]
+        if (entry.planned && !entry.ticked) continue
+        const items = entry.items
         for (let i = items.length - 1; i >= 0; i--) if (items[i].foodId === foodId) return items[i].grams
       }
     }

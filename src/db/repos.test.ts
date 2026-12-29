@@ -182,7 +182,12 @@ describe('dayLogsRepo.lastGramsFor', () => {
     const entry = (items: ReturnType<typeof item>[]) => ({ id: items[0].itemId, name: 'x', items, planned: false, ticked: false })
     await dayLogsRepo.put({ date: '2026-12-28', dayType: 'rest', updatedAt: 0, entries: [entry([item('rice', 300)])] })
     await dayLogsRepo.put({ date: '2026-12-29', dayType: 'rest', updatedAt: 0, entries: [entry([item('rice', 180), item('oats', 40)])] })
-    await dayLogsRepo.put({ date: '2026-12-30', dayType: 'rest', updatedAt: 0, entries: [entry([item('oats', 60)])] })
+    await dayLogsRepo.put({
+      date: '2026-12-30',
+      dayType: 'rest',
+      updatedAt: 0,
+      entries: [entry([item('oats', 60)]), { ...entry([item('rice', 999)]), planned: true, ticked: false }],
+    })
     expect(await dayLogsRepo.lastGramsFor('rice')).toBe(180)
     expect(await dayLogsRepo.lastGramsFor('oats')).toBe(60)
     expect(await dayLogsRepo.lastGramsFor('nope')).toBeUndefined()
