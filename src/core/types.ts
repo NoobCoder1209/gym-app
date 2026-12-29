@@ -1,0 +1,60 @@
+/** Nutrient amounts. On foods these are per 100 g (or per 100 ml). */
+export type Nutrients = { kcal: number; protein: number; carbs: number; fat: number; fibre: number }
+
+/** A named portion of a food, e.g. `{ label: 'piece', grams: 50 }`. */
+export type FoodUnit = { label: string; grams: number }
+
+export type Food = {
+  id: string
+  /** Display name, always English. */
+  name: string
+  /** Name as printed on the pack (e.g. Bulgarian), kept so search matches either language. */
+  nameOriginal?: string
+  /** Normalised barcode (EAN-13 for UPC-A codes). */
+  barcode?: string
+  per100: Nutrients
+  per: 'g' | 'ml'
+  units: FoodUnit[]
+  source: 'off' | 'label' | 'manual'
+  /** Some values were missing from the source and need checking. */
+  incomplete?: boolean
+  updatedAt: number
+  /** Soft delete marker, for sync. */
+  deletedAt?: number
+}
+
+export type MealItem = { foodId: string; grams: number }
+
+export type Meal = { id: string; name: string; items: MealItem[]; updatedAt: number; deletedAt?: number }
+
+export type DayTypeId = 'training' | 'rest'
+
+export type DayType = {
+  id: DayTypeId
+  targets: Nutrients
+  /** Default meals for this day type, in order. */
+  mealIds: string[]
+  updatedAt: number
+  deletedAt?: number
+}
+
+/** Snapshot of a food portion inside a day log. Later edits to the food do not change it. */
+export type LoggedItem = { itemId: string; foodId: string; foodName: string; grams: number; per100: Nutrients }
+
+export type LogEntry = {
+  id: string
+  name: string
+  items: LoggedItem[]
+  /** Came from the day type's meal plan. Planned entries count as eaten only when ticked. */
+  planned: boolean
+  ticked: boolean
+  sourceMealId?: string
+}
+
+export type DayLog = {
+  /** Local date, `YYYY-MM-DD`. */
+  date: string
+  dayType: DayTypeId
+  entries: LogEntry[]
+  updatedAt: number
+}
