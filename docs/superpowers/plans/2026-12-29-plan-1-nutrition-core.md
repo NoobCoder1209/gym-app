@@ -25,7 +25,7 @@
 - Nutrients everywhere: `kcal, protein, carbs, fat, fibre`. Foods store values per 100 g (or per 100 ml).
 - Macro colours (fixed everywhere): protein `#f43f5e`, carbs `#f59e0b`, fat `#a855f7`, fibre `#22c55e`.
 - Theme D tokens (Ledger layout): bg `#16181c`, raised `#1f2329`, sheet `#1e2126`, divider `#23262c`, border `#2b3038`, text `#e9ebee`, secondary `#a7adb5`, muted `#7d848e`, accent `#3b82f6` (accent is user-adjustable later). Font **Manrope** via `@fontsource/manrope` (bundled, works offline). Numbers use `font-variant-numeric: tabular-nums`.
-- **Chosen layouts:** Today = **Ledger** (`docs/superpowers/mockups/today-layouts.html`, option 1). Portion sheet = TBD by the owner from `portion-sheet` variants before Task 7 starts.
+- **Chosen layouts:** Today = **Ledger** (`docs/superpowers/mockups/today-layouts.html`, option 1). Portion sheet = **A. Slider** (`docs/superpowers/mockups/portion-sheet.html`, option A): unit chips, a big amount, a slider with a green "most that fits" mark on the track, a "Left after this" box with the day's stacked macro bar updating live, and a full-width "Add N g to today" button.
 - Number formatting: always `formatInt` (`Intl.NumberFormat('en-US')`), never bare `toLocaleString()`.
 - Touch targets ≥ 44px. UI language English.
 - A planned meal counts as eaten only when ticked. Ad-hoc food counts as eaten immediately.
