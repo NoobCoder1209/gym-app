@@ -54,17 +54,20 @@ function checkFood(f: unknown) {
   check(isObj(f) && isText(f.id) && typeof f.name === 'string' && isNutrients(f.per100), 'food')
   const food = f as Record<string, unknown>
   check(food.per === 'g' || food.per === 'ml', 'food')
+  check(food.mealId === undefined || isText(food.mealId), 'food')
   check(optionalText(food.nameOriginal) && optionalText(food.barcode), 'food')
   for (const u of list(food.units, 'food units')) check(isObj(u) && typeof u.label === 'string' && isPositive(u.grams), 'food unit')
 }
 
 function checkMeal(m: unknown) {
   check(isObj(m) && isText(m.id) && typeof m.name === 'string', 'meal')
+  check((m as Record<string, unknown>).entered === undefined || (m as Record<string, unknown>).entered === true, 'meal')
   for (const i of list((m as Record<string, unknown>).items, 'meal items')) check(isObj(i) && isText(i.foodId) && isPositive(i.grams), 'meal item')
 }
 
 function checkDayType(d: unknown) {
   check(isObj(d) && DAY_TYPES.has(d.id as string) && isNutrients(d.targets), 'day type')
+  check((d as Record<string, unknown>).kcalManual === undefined || (d as Record<string, unknown>).kcalManual === true, 'day type')
   for (const id of list((d as Record<string, unknown>).mealIds, 'day type meals')) check(isText(id), 'day type meal')
 }
 

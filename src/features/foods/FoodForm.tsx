@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { parseAmount, parseNutrient } from '../../core/amount'
 import { kcalFromMacros } from '../../core/nutrition'
+import { kcalTextFromMacros } from '../shared/kcal'
 import type { FoodDraft } from '../../core/off'
 import type { Food, Nutrients } from '../../core/types'
 import { foodsRepo } from '../../db/foods'
@@ -41,34 +42,45 @@ export function FoodForm({
   const [nameOriginal, setNameOriginal] = useState(initial?.nameOriginal ?? '')
   const [barcode, setBarcode] = useState(initial?.barcode ?? '')
   const [per, setPer] = useState<'g' | 'ml'>(initial?.per ?? 'g')
-  const [values, setValues] = useState<Record<keyof Nutrients, string>>(() => ({
-    kcal: toText(initial?.per100?.kcal),
-    protein: toText(initial?.per100?.protein),
-    carbs: toText(initial?.per100?.carbs),
-    fat: toText(initial?.per100?.fat),
-    fibre: toText(initial?.per100?.fibre),
-  }))
+  // A label's kcal (scanned or edited food) is kept. A new food, or a scanned product that came
+  // without an energy value, gets kcal from its macros until the owner types one.
+  const startAuto =
+    initial?.per100?.kcal === undefined ||
+    (initial.incomplete === true && initial.per100.kcal === 0 && kcalFromMacros(initial.per100) > 0)
+  const [values, setValues] = useState<Record<keyof Nutrients, string>>(() => {
+    const v = {
+      kcal: toText(initial?.per100?.kcal),
+      protein: toText(initial?.per100?.protein),
+      carbs: toText(initial?.per100?.carbs),
+      fat: toText(initial?.per100?.fat),
+      fibre: toText(initial?.per100?.fibre),
+    }
+    const auto = startAuto ? kcalTextFromMacros(v, 1) : null
+    return auto ? { ...v, kcal: auto } : v
+  })
   const [units, setUnits] = useState<UnitRow[]>(() =>
     (initial?.units ?? []).map((u) => ({ key: ++unitKey, label: u.label, grams: String(u.grams) })),
   )
-  // A label's kcal (scanned or edited food) is kept; a new food gets kcal from its macros
-  // until the owner types one.
-  const [kcalManual, setKcalManual] = useState(initial?.per100?.kcal !== undefined)
+  const [kcalManual, setKcalManual] = useState(!startAuto)
   const [saving, setSaving] = useState(false)
 
   function setField(key: keyof Nutrients, value: string) {
+    // Typing kcal switches to manual. Clearing it goes back to calculated; the value is filled in
+    // when the field loses focus (filling it while the owner is still typing would fight them).
+    const manual = key === 'kcal' ? value.trim() !== '' : kcalManual
+    setKcalManual(manual)
     setValues((v) => {
       const next = { ...v, [key]: value }
-      if (key === 'kcal' || kcalManual) return next
-      const macros = (['protein', 'carbs', 'fat', 'fibre'] as const).map((k) =>
-        next[k].trim() === '' ? 0 : parseNutrient(next[k]),
-      )
-      if (macros.some((n) => n === null)) return next
-      const [protein, carbs, fat, fibre] = macros as number[]
-      const kcal = Math.round(kcalFromMacros({ protein, carbs, fat, fibre }) * 10) / 10
-      return { ...next, kcal: kcal > 0 ? String(kcal) : '' }
+      if (manual || key === 'kcal') return next
+      const auto = kcalTextFromMacros(next, 1)
+      return auto === null ? next : { ...next, kcal: auto }
     })
-    if (key === 'kcal') setKcalManual(value.trim() !== '')
+  }
+
+  function fillKcalIfEmpty() {
+    if (kcalManual || values.kcal.trim() !== '') return
+    const auto = kcalTextFromMacros(values, 1)
+    if (auto) setValues((v) => ({ ...v, kcal: auto }))
   }
 
   const parsed = useMemo(() => {
@@ -76,6 +88,7 @@ export function FoodForm({
     const invalid = new Set<keyof Nutrients>()
     for (const { key } of NUTRIENT_FIELDS) {
       const raw = values[key]
+      // Empty macros mean 0 (labels often skip fibre); targets treat empty as invalid instead.
       if (raw.trim() === '' && key !== 'kcal') {
         per100[key] = 0
         continue
@@ -167,6 +180,7 @@ export function FoodForm({
             invalid={parsed.invalid.has(f.key) && values[f.key] !== ''}
             value={values[f.key]}
             onChange={(e) => setField(f.key, e.target.value)}
+            onBlur={f.key === 'kcal' ? fillKcalIfEmpty : undefined}
             className={f.key === 'kcal' ? 'col-span-2' : ''}
           />
         ))}

@@ -134,3 +134,30 @@ describe('FoodForm', () => {
     expect((await foodsRepo.all()).map((f) => f.name)).toEqual(['White rice'])
   })
 })
+
+describe('FoodForm kcal from macros', () => {
+  it('fills kcal once when a scanned product has macros but no energy value', () => {
+    render(
+      <FoodForm
+        initial={{ name: 'Bread', per100: { kcal: 0, protein: 9, carbs: 49, fat: 3, fibre: 3 }, per: 'g', units: [], source: 'off', incomplete: true }}
+        onSaved={() => {}}
+      />,
+    )
+    // 9*4 + 49*4 + 3*9 + 3*2
+    expect(screen.getByLabelText('kcal')).toHaveValue('265')
+  })
+
+  it('goes back to calculated kcal after kcal is cleared', async () => {
+    const user = userEvent.setup()
+    render(<FoodForm initial={{ name: 'Oats', per100: { kcal: 389, protein: 13, carbs: 60, fat: 7, fibre: 10 } }} onSaved={() => {}} />)
+    const kcal = screen.getByLabelText('kcal')
+    await user.clear(kcal)
+    await user.tab()
+    // 13*4 + 60*4 + 7*9 + 10*2
+    expect(kcal).toHaveValue('375')
+    const fat = screen.getByLabelText('Fat')
+    await user.clear(fat)
+    await user.type(fat, '8')
+    expect(kcal).toHaveValue('384')
+  })
+})

@@ -21,6 +21,8 @@ export type Food = {
   updatedAt: number
   /** Soft delete marker, for sync. */
   deletedAt?: number
+  /** Set on the hidden food behind a typed-totals meal. Such foods stay out of the food library. */
+  mealId?: string
 }
 
 export type MealItem = { foodId: string; grams: number }
@@ -44,6 +46,8 @@ export type DayType = {
   mealIds: string[]
   updatedAt: number
   deletedAt?: number
+  /** The owner typed kcal themselves. Otherwise kcal follows the macro targets. */
+  kcalManual?: true
 }
 
 /** Snapshot of a food portion inside a day log. Later edits to the food do not change it. */
