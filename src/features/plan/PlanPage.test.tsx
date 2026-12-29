@@ -15,8 +15,8 @@ describe('PlanPage', () => {
         <PlanPage />
       </MemoryRouter>,
     )
-    expect(await screen.findByText('2,400 kcal, 0 meals')).toBeInTheDocument()
-    expect(screen.getByText('2,100 kcal, 0 meals')).toBeInTheDocument()
+    expect(await screen.findByText('2,450 kcal, 0 meals')).toBeInTheDocument()
+    expect(screen.getByText('2,150 kcal, 0 meals')).toBeInTheDocument()
     expect(screen.getByText('1 saved')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Foods/ })).toHaveAttribute('href', '/plan/foods')
     expect(screen.queryByRole('link', { name: /Weekly schedule/ })).not.toBeInTheDocument()

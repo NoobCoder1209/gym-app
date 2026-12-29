@@ -67,7 +67,7 @@ describe('DayTypeEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('Saved')
     expect((await dayTypesRepo.get('rest')).targets.kcal).toBe(2000)
-    expect((await dayTypesRepo.get('training')).targets.kcal).toBe(2400)
+    expect((await dayTypesRepo.get('training')).targets.kcal).toBe(2450)
   })
 
   it('adds default meals in order', async () => {
@@ -102,7 +102,7 @@ describe('DayTypeEditor kcal follows the macros', () => {
   it('opens the defaults with kcal calculated from the macros, and saves it', async () => {
     const user = userEvent.setup()
     renderEditor('training')
-    // 160*4 + 280*4 + 70*9 + 30*2 = 2450, though the stored default is 2400
+    // 160*4 + 280*4 + 70*9 + 30*2 = 2450, the stored default
     const kcal = await screen.findByLabelText('kcal')
     await screen.findByDisplayValue('2450')
     expect(screen.getByText(/Calculated from your macros/)).toBeInTheDocument()
@@ -122,7 +122,7 @@ describe('DayTypeEditor kcal follows the macros', () => {
   it('keeps a kcal set by hand, and "Use" switches back to calculated', async () => {
     const user = userEvent.setup()
     const training = await dayTypesRepo.get('training')
-    await dayTypesRepo.put({ ...training, kcalManual: true })
+    await dayTypesRepo.put({ ...training, targets: { ...training.targets, kcal: 2400 }, kcalManual: true })
     renderEditor('training')
     const kcal = await screen.findByLabelText('kcal')
     await screen.findByDisplayValue('2400')
@@ -167,7 +167,7 @@ describe('DayTypeEditor clearing kcal', () => {
   it('goes back to the calculated kcal when the cleared field loses focus', async () => {
     const user = userEvent.setup()
     const training = await dayTypesRepo.get('training')
-    await dayTypesRepo.put({ ...training, kcalManual: true })
+    await dayTypesRepo.put({ ...training, targets: { ...training.targets, kcal: 2400 }, kcalManual: true })
     renderEditor('training')
     const kcal = await screen.findByLabelText('kcal')
     await screen.findByDisplayValue('2400')
@@ -195,5 +195,46 @@ describe('DayTypeEditor with a typed-totals meal', () => {
     renderEditor('training')
     const row = (await screen.findByText('Burger')).closest('li')!
     expect(row).toHaveTextContent('725')
+  })
+})
+
+describe('DayTypeEditor with a record saved before kcalManual existed', () => {
+  const legacy = async (kcal: number, mealIds: string[] = []) => {
+    const t = await dayTypesRepo.get('training')
+    const { kcalManual: _k, ...rest } = t
+    void _k
+    await dayTypesRepo.put({ ...rest, targets: { ...t.targets, kcal }, mealIds })
+  }
+
+  it('keeps a stored kcal that differs from the macros, even after other edits', async () => {
+    const user = userEvent.setup()
+    const a = await mealsRepo.put({ name: 'Breakfast', items: [] })
+    const b = await mealsRepo.put({ name: 'Lunch', items: [] })
+    await legacy(2600, [a.id, b.id])
+    renderEditor('training')
+    const kcal = await screen.findByLabelText('kcal')
+    await screen.findByDisplayValue('2600')
+    expect(screen.getByRole('button', { name: /Use 2,450/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Calculated from your macros/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Move Lunch up' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Saved')
+    const saved = await dayTypesRepo.get('training')
+    expect(saved.targets.kcal).toBe(2600)
+    expect(saved.mealIds).toEqual([b.id, a.id])
+    expect(kcal).toHaveValue('2600')
+  })
+
+  it('follows the macros when the stored kcal already matches them', async () => {
+    const user = userEvent.setup()
+    await legacy(2450)
+    renderEditor('training')
+    await screen.findByDisplayValue('2450')
+    expect(screen.getByText(/Calculated from your macros/)).toBeInTheDocument()
+    const fat = screen.getByLabelText('Fat')
+    await user.clear(fat)
+    await user.type(fat, '60')
+    expect(screen.getByLabelText('kcal')).toHaveValue('2360')
   })
 })

@@ -30,19 +30,19 @@ function macroKcalOf(t: Record<keyof Nutrients, string>): number | null {
 }
 
 function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; foods: Map<string, Food> }) {
-  // kcal follows the macros unless the owner typed one themselves (stored as `kcalManual`).
-  const [kcalManual, setKcalManual] = useState(Boolean(dayType.kcalManual))
-  const [targets, setTargets] = useState<Record<keyof Nutrients, string>>(() => {
-    const t = {
-      kcal: String(dayType.targets.kcal),
-      protein: String(dayType.targets.protein),
-      carbs: String(dayType.targets.carbs),
-      fat: String(dayType.targets.fat),
-      fibre: String(dayType.targets.fibre),
-    }
-    // In auto mode show the calculated kcal straight away, so the hint below is never false.
-    const auto = dayType.kcalManual ? null : macroKcalOf(t)
-    return auto === null ? t : { ...t, kcal: String(auto) }
+  const [targets, setTargets] = useState<Record<keyof Nutrients, string>>(() => ({
+    kcal: String(dayType.targets.kcal),
+    protein: String(dayType.targets.protein),
+    carbs: String(dayType.targets.carbs),
+    fat: String(dayType.targets.fat),
+    fibre: String(dayType.targets.fibre),
+  }))
+  // kcal follows the macros unless the owner set one. Records saved before the `kcalManual` flag
+  // existed count as set by hand when their kcal differs from the macros, so nothing is
+  // overwritten silently. Such records show their kcal plus a "Use X" button.
+  const [kcalManual, setKcalManual] = useState(() => {
+    const calc = macroKcalOf(targets)
+    return dayType.kcalManual ?? (calc !== null && calc !== dayType.targets.kcal)
   })
   const live = useMemo(() => new Map(meals.map((m) => [m.id, m])), [meals])
   const [mealIds, setMealIds] = useState(() => dayType.mealIds.filter((id) => live.has(id)))
