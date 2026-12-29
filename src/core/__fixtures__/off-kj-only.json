@@ -1,0 +1,16 @@
+{
+  "code": "3800987654321",
+  "status": 1,
+  "status_verbose": "product found",
+  "product": {
+    "product_name": "Бисквити",
+    "product_name_bg": "Бисквити",
+    "quantity": "200 g",
+    "nutriments": {
+      "energy-kj_100g": 1000,
+      "proteins_100g": 6,
+      "carbohydrates_100g": 70,
+      "fat_100g": 12
+    }
+  }
+}

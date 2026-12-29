@@ -25,6 +25,8 @@
 - Nutrients everywhere: `kcal, protein, carbs, fat, fibre`. Foods store values per 100 g (or per 100 ml).
 - Macro colours (fixed everywhere): protein `#f43f5e`, carbs `#f59e0b`, fat `#a855f7`, fibre `#22c55e`.
 - Theme D tokens (Ledger layout): bg `#16181c`, raised `#1f2329`, sheet `#1e2126`, divider `#23262c`, border `#2b3038`, text `#e9ebee`, secondary `#a7adb5`, muted `#7d848e`, accent `#3b82f6` (accent is user-adjustable later). Font **Manrope** via `@fontsource/manrope` (bundled, works offline). Numbers use `font-variant-numeric: tabular-nums`.
+- **Scan screen = C. Search first** (`docs/superpowers/mockups/scan-and-plan.html`, scan-c): title "Add food", search over the food library, a large "Scan a barcode" tile that opens the camera full screen, recent foods, then "Photo of label" (disabled until Plan 4) and "Enter manually".
+- **Plan tab = C. Index** (same file, plan-c): grouped list like iPhone Settings: Days (Training day, Rest day with kcal and meal count), Library (Meals, Foods with counts), and later Weekly schedule and Training sessions. Each row opens its own screen; no segmented control.
 - **Chosen layouts:** Today = **Ledger** (`docs/superpowers/mockups/today-layouts.html`, option 1). Portion sheet = **A. Slider** (`docs/superpowers/mockups/portion-sheet.html`, option A): unit chips, a big amount, a slider with a green "most that fits" mark on the track, a "Left after this" box with the day's stacked macro bar updating live, and a full-width "Add N g to today" button.
 - Number formatting: always `formatInt` (`Intl.NumberFormat('en-US')`), never bare `toLocaleString()`.
 - Touch targets ≥ 44px. UI language English.

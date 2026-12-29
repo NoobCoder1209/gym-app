@@ -1,0 +1,171 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Food } from '../core/types'
+import { db } from './db'
+import { dayLogsRepo } from './dayLogs'
+import { dayTypesRepo } from './dayTypes'
+import { foodsRepo } from './foods'
+import { mealsRepo } from './meals'
+
+type FoodInput = Parameters<typeof foodsRepo.put>[0]
+
+const yogurt: FoodInput = {
+  name: 'Yogurt',
+  nameOriginal: 'Кисело мляко',
+  barcode: '3800000000017',
+  per100: { kcal: 63, protein: 3.2, carbs: 4.4, fat: 3.6, fibre: 0 },
+  per: 'g',
+  units: [{ label: 'cup', grams: 400 }],
+  source: 'off',
+}
+
+const rice: FoodInput = {
+  name: 'Rice',
+  per100: { kcal: 130, protein: 2.7, carbs: 28, fat: 0.3, fibre: 0.4 },
+  per: 'g',
+  units: [],
+  source: 'manual',
+}
+
+beforeEach(async () => {
+  await Promise.all(db.tables.map((t) => t.clear()))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+describe('foodsRepo', () => {
+  it('round-trips a food and assigns id and updatedAt', async () => {
+    const saved = await foodsRepo.put(yogurt)
+    expect(saved.id).toMatch(/[0-9a-f-]{36}/)
+    expect(await foodsRepo.get(saved.id)).toEqual(saved)
+    expect(await foodsRepo.all()).toEqual([saved])
+  })
+
+  it('searches the original (Bulgarian) name', async () => {
+    const saved = await foodsRepo.put(yogurt)
+    await foodsRepo.put(rice)
+    expect((await foodsRepo.search('кисело')).map((f) => f.id)).toEqual([saved.id])
+  })
+
+  it('searches the English name case-insensitively', async () => {
+    const saved = await foodsRepo.put(yogurt)
+    await foodsRepo.put(rice)
+    expect((await foodsRepo.search('yog')).map((f) => f.id)).toEqual([saved.id])
+    expect((await foodsRepo.search('YOG')).map((f) => f.id)).toEqual([saved.id])
+    expect((await foodsRepo.search('КИСЕЛО')).map((f) => f.id)).toEqual([saved.id])
+  })
+
+  it('finds a food by barcode', async () => {
+    const saved = await foodsRepo.put(yogurt)
+    expect(await foodsRepo.byBarcode('3800000000017')).toEqual(saved)
+    expect(await foodsRepo.byBarcode('0000000000000')).toBeUndefined()
+  })
+
+  it('does not store or match an empty barcode', async () => {
+    const manual = await foodsRepo.put({ ...yogurt, barcode: '  ' })
+    expect(manual.barcode).toBeUndefined()
+    expect(await foodsRepo.byBarcode('')).toBeUndefined()
+    expect(await foodsRepo.byBarcode('   ')).toBeUndefined()
+  })
+
+  it('excludes soft-deleted foods from all, search and byBarcode', async () => {
+    const saved = await foodsRepo.put(yogurt)
+    await foodsRepo.remove(saved.id)
+    expect((await foodsRepo.get(saved.id))?.deletedAt).toEqual(expect.any(Number))
+    expect(await foodsRepo.all()).toEqual([])
+    expect(await foodsRepo.search('yog')).toEqual([])
+    expect(await foodsRepo.byBarcode('3800000000017')).toBeUndefined()
+  })
+})
+
+describe('mealsRepo', () => {
+  it('round-trips a meal', async () => {
+    const meal = await mealsRepo.put({ name: 'Chicken rice', items: [{ foodId: 'f1', grams: 200 }] })
+    expect(await mealsRepo.get(meal.id)).toEqual(meal)
+    expect(await mealsRepo.all()).toEqual([meal])
+  })
+
+  it('remove soft-deletes and drops the meal from every day type', async () => {
+    const oats = await mealsRepo.put({ name: 'Oats + whey', items: [] })
+    const lunch = await mealsRepo.put({ name: 'Chicken rice', items: [] })
+    const training = await dayTypesRepo.get('training')
+    await dayTypesRepo.put({ ...training, mealIds: [oats.id, lunch.id] })
+    const rest = await dayTypesRepo.get('rest')
+    await dayTypesRepo.put({ ...rest, mealIds: [oats.id] })
+
+    await mealsRepo.remove(oats.id)
+
+    expect((await mealsRepo.all()).map((m) => m.id)).toEqual([lunch.id])
+    expect((await mealsRepo.get(oats.id))?.deletedAt).toEqual(expect.any(Number))
+    expect((await dayTypesRepo.get('training')).mealIds).toEqual([lunch.id])
+    expect((await dayTypesRepo.get('rest')).mealIds).toEqual([])
+  })
+})
+
+describe('dayTypesRepo', () => {
+  it('seeds rest defaults on an empty database', async () => {
+    const rest = await dayTypesRepo.get('rest')
+    expect(rest.id).toBe('rest')
+    expect(rest.targets).toEqual({ kcal: 2100, protein: 160, carbs: 205, fat: 70, fibre: 30 })
+    expect(rest.mealIds).toEqual([])
+  })
+
+  it('seeds training defaults on an empty database', async () => {
+    const training = await dayTypesRepo.get('training')
+    expect(training.targets).toEqual({ kcal: 2400, protein: 160, carbs: 280, fat: 70, fibre: 30 })
+  })
+
+  it('persists edits', async () => {
+    const rest = await dayTypesRepo.get('rest')
+    await dayTypesRepo.put({ ...rest, targets: { ...rest.targets, kcal: 2000 } })
+    expect((await dayTypesRepo.get('rest')).targets.kcal).toBe(2000)
+    expect((await dayTypesRepo.get('training')).targets.kcal).toBe(2400)
+  })
+})
+
+describe('dayLogsRepo', () => {
+  it('round-trips a day log by date', async () => {
+    await dayLogsRepo.put({ date: '2026-12-29', dayType: 'rest', entries: [], updatedAt: 0 })
+    expect((await dayLogsRepo.get('2026-12-29'))?.dayType).toBe('rest')
+    expect(await dayLogsRepo.get('2026-12-30')).toBeUndefined()
+  })
+})
+
+describe('updatedAt', () => {
+  it('every put sets updatedAt to now', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+
+    vi.setSystemTime(1_000)
+    const food = await foodsRepo.put(rice)
+    const meal = await mealsRepo.put({ name: 'Lunch', items: [] })
+    const rest = await dayTypesRepo.get('rest')
+    await dayTypesRepo.put(rest)
+    await dayLogsRepo.put({ date: '2026-12-29', dayType: 'rest', entries: [], updatedAt: 0 })
+    expect(food.updatedAt).toBe(1_000)
+    expect(meal.updatedAt).toBe(1_000)
+    expect((await dayTypesRepo.get('rest')).updatedAt).toBe(1_000)
+    expect((await dayLogsRepo.get('2026-12-29'))?.updatedAt).toBe(1_000)
+
+    vi.setSystemTime(2_000)
+    const food2: Food = await foodsRepo.put({ ...food, name: 'White rice' })
+    const meal2 = await mealsRepo.put({ ...meal, name: 'Big lunch' })
+    await dayTypesRepo.put(await dayTypesRepo.get('rest'))
+    await dayLogsRepo.put((await dayLogsRepo.get('2026-12-29'))!)
+    expect(food2.id).toBe(food.id)
+    expect(food2.updatedAt).toBe(2_000)
+    expect((await foodsRepo.get(food.id))?.updatedAt).toBe(2_000)
+    expect(meal2.updatedAt).toBe(2_000)
+    expect((await dayTypesRepo.get('rest')).updatedAt).toBe(2_000)
+    expect((await dayLogsRepo.get('2026-12-29'))?.updatedAt).toBe(2_000)
+  })
+})
+
+describe('barcode normalisation', () => {
+  it('stores UPC-A as EAN-13 and finds it by either form', async () => {
+    const saved = await foodsRepo.put({ ...rice, barcode: '012345678905' })
+    expect(saved.barcode).toBe('0012345678905')
+    expect((await foodsRepo.byBarcode('0012345678905'))?.id).toBe(saved.id)
+    expect((await foodsRepo.byBarcode('012345678905'))?.id).toBe(saved.id)
+  })
+})
