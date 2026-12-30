@@ -57,6 +57,67 @@
 4. **Target kcal of 0 or missing:** no division by zero. The ratio is undefined and the band is "on target" when eaten is 0 as well; otherwise "over". *(Task 1 test)*
 5. **Navigating to next month past today:** future days are disabled. The › button stops at the current month. *(Task 2 test)*
 
+## Amendments after PR review (these override the task text below)
+
+**Blockers**
+- **B1, when the targets snapshot is taken:**
+  - The snapshot follows the day type until the day is over.
+  - `dayTypesRepo.put(d)` also updates **today's** log in the same transaction, when `today.dayType === d.id` and the log isn't deleted. A touched log gets the new `targets` and a stamped `updatedAt`. An untouched log keeps its stored `updatedAt` (0 stays 0) and doesn't become touched.
+  - `loadDay`: for an untouched today, it also refreshes `targets` when they differ from the day type's, via `putUntouched(next, log)`.
+  - History uses the **live** day-type targets for today, and `log.targets ?? fallback` for past days.
+  - Tests:
+    - editing training targets updates today's snapshot but not yesterday's
+    - Today and the calendar card show the same Y for today
+- **B2, `commit` must notice target changes:** `useToday.commit`'s `unchanged` check also compares `JSON.stringify(stored.targets)` with the in-memory copy. Add `src/features/today/useToday.ts` to Task 1's files. Test: a targets-only remote change survives a toggle commit.
+- **B3, band order,** where `e = Math.round(eaten.kcal)` and `t = Math.round(target.kcal)`:
+  1. after today → `future`
+  2. missing or deleted log, or `e === 0` → `none`
+  3. `t <= 0` → `over`
+  4. `e*100 < 90*t` → `under`
+  5. `e*100 > 105*t` → `over`
+  6. otherwise → `on`
+
+  Review Focus 4 follows this order.
+
+**Should-fix**
+- **S1:** whole-kcal integer comparison as above. Test exact 90% and 105% with fractional per-100 values.
+- **S2:** the calendar reloads itself (`onRemoteChanges` plus a reload) on `dayLog:` for any date in the visible month and on any `dayType:`.
+- **S3:**
+  - `daySummary(log, fallback: Record<DayTypeId, Nutrients>, date, today)`. Load both with `dayTypesRepo.get('training')` and `dayTypesRepo.get('rest')`.
+  - `targets` is optional in the result when there's no log. The DayCard for a day with no log shows "Nothing logged".
+- **S4:** the right side of the card title is `${session.name} · M of N done` when there's a session, `Training` on a training day without one, and `Rest` otherwise. Test all three.
+- **S5:** grid cells are `min-h-11 min-w-11` (44 px) with 4 px gaps; this fits a 375 px screen.
+- **S6:** day numbers use the text tokens. The band colour is only the cell fill, and "not logged" day numbers use `#8b929b` (about 5:1).
+- **S7, accessibility:**
+  - Leading and trailing blanks, and the weekday row, are `aria-hidden`. The selected cell has `aria-pressed`; today has `aria-current="date"`.
+  - ‹ › are labelled "Previous month" / "Next month", and the month title is `aria-live="polite"`.
+  - Names: "12 December, not logged"; "31 December, upcoming" (disabled); today "30 December, so far 1,200 of 2,450 kcal, under".
+- **S8, routing:**
+  - The URL carries `?m=YYYY-MM&d=YYYY-MM-DD`. Invalid or future `m` is clamped to the current month with `replace: true`, and ‹ › also use `replace: true`.
+  - Selection is `d` if it's in the month, else today if today is in the month, else nothing.
+  - DayPage Back is a `Link` to `/calendar?m=…&d=…`.
+- **S9, DayPage:**
+  - `/calendar/<today>` → `<Navigate to="/" replace />`.
+  - Dates are validated with `weekdayIndex` (try/catch). An invalid date shows "That day doesn't exist."
+  - A **future date** shows "That day hasn't happened yet."
+  - A deleted log is treated as missing: "Nothing logged on this day."
+  - A log with only unticked planned meals shows them unticked, with a "0 of Y" hero.
+- **S10, extra tests:**
+  - `switchDayType`, `setTodaySession` and `applySession` set `targets`
+  - `range`: includes the 1st and the last day; excludes neighbouring months; excludes deleted logs; works across December → January
+  - `monthGrid`: the month is **1-based**; the length is a multiple of 7; a 31-day month starting on a Sunday has 42 cells; December 2026 and January 2027
+  - validation rejects negative `targets` and accepts none
+  - `putUntouched` with `basedOn` still matches when both copies carry `targets`
+
+**Nits adopted**
+- Build `monthGrid` with date arithmetic, taking the leading blanks from `weekdayIndex(\`${y}-${mm}-01\`)`.
+- Task 3 reuses `MacroFigures`/`StackedBar` from `shared/MacroBars.tsx` and extracts only `Hero` and a static `EntryRow`.
+- Weekly averages from spec 4b are **deferred**; the owner chose cal-a.
+- A device still on the old app may keep stale `targets` through spreads. Accepted.
+- Days logged before this release fall back to the current targets, so they can recolour when targets change. Accepted.
+- The calendar re-reads `localDate()` on `visibilitychange`.
+- Grams are formatted with `formatInt` (rounded half up).
+
 ---
 
 ### Task 1: History logic and the targets snapshot
