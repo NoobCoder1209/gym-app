@@ -1,9 +1,10 @@
 -- Gym app: one table holds every synced record (foods, meals, day types, day logs).
--- Run once in the Supabase SQL editor. Safe to read top to bottom; see supabase/README.md.
+-- Run in the Supabase SQL editor (or the CLI / Management API). Self-contained and safe to run
+-- again: every statement creates or replaces. See supabase/README.md.
 
 -- 1. The table ---------------------------------------------------------------------------
 
-create table public.records (
+create table if not exists public.records (
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
   kind text not null check (kind in ('food', 'meal', 'dayType', 'dayLog')),
   id text not null,
@@ -15,16 +16,19 @@ create table public.records (
   primary key (user_id, kind, id)
 );
 
-create index records_pull on public.records (user_id, server_updated_at, kind, id);
+create index if not exists records_pull on public.records (user_id, server_updated_at, kind, id);
 
 -- 2. Access: each signed-in user sees and writes only their own rows. No deletes (soft only). ---
 
 alter table public.records enable row level security;
 
+drop policy if exists "own rows: select" on public.records;
 create policy "own rows: select" on public.records
   for select to authenticated using (user_id = (select auth.uid()));
+drop policy if exists "own rows: insert" on public.records;
 create policy "own rows: insert" on public.records
   for insert to authenticated with check (user_id = (select auth.uid()));
+drop policy if exists "own rows: update" on public.records;
 create policy "own rows: update" on public.records
   for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
@@ -34,7 +38,7 @@ grant select, insert, update on public.records to authenticated;
 -- 3. server_updated_at is always the server's clock, also for a direct PATCH, so no write can
 --    hide from the pull cursors. ------------------------------------------------------------
 
-create function public.records_touch() returns trigger
+create or replace function public.records_touch() returns trigger
 language plpgsql
 set search_path = ''
 as $$
@@ -44,6 +48,7 @@ begin
 end;
 $$;
 
+drop trigger if exists records_touch on public.records;
 create trigger records_touch
   before insert or update on public.records
   for each row execute function public.records_touch();
@@ -51,7 +56,7 @@ create trigger records_touch
 -- 4. Push a batch. A row only replaces the stored one when its updated_at is newer (equal keeps
 --    the server copy). Runs as the caller, so the policies above apply. Returns rows written. ---
 
-create function public.push_records(p_rows jsonb) returns integer
+create or replace function public.push_records(p_rows jsonb) returns integer
 language sql
 security invoker
 set search_path = ''
@@ -82,7 +87,7 @@ grant execute on function public.push_records(jsonb) to authenticated;
 -- 5. Keep-alive: a free project pauses after 7 days without requests. A weekly GitHub Action
 --    calls this with the public (anon) key. It reads nothing. ---------------------------------
 
-create function public.ping() returns integer
+create or replace function public.ping() returns integer
 language sql
 stable
 set search_path = ''
