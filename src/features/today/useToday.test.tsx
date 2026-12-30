@@ -7,6 +7,8 @@ import { dayTypesRepo } from '../../db/dayTypes'
 import { mealsRepo } from '../../db/meals'
 import { resetDb } from '../../test/db'
 import { nutrients, seedFood } from '../../test/seed'
+import { scheduleRepo } from '../../db/schedule'
+import { sessionsRepo } from '../../db/sessions'
 import { useToday } from './useToday'
 
 beforeEach(resetDb)
@@ -135,5 +137,112 @@ describe('useToday with sync', () => {
     await act(() => result.current.actions.toggle(local.entries[0].id))
     expect((await dayLogsRepo.get(local.date))?.entries.map((e) => e.name)).toEqual(['Breakfast', 'Extra'])
     expect(result.current.log?.entries.map((e) => e.name)).toEqual(['Breakfast', 'Extra'])
+  })
+})
+
+describe('useToday and the weekly schedule', () => {
+  async function seedWeek() {
+    const oats = await seedFood('Oats', nutrients(400))
+    const breakfast = await mealsRepo.put({ name: 'Breakfast', items: [{ foodId: oats.id, grams: 100 }] })
+    const soup = await mealsRepo.put({ name: 'Soup', items: [{ foodId: oats.id, grams: 50 }] })
+    await dayTypesRepo.put({ ...(await dayTypesRepo.get('training')), mealIds: [breakfast.id] })
+    await dayTypesRepo.put({ ...(await dayTypesRepo.get('rest')), mealIds: [soup.id] })
+    const back = await sessionsRepo.put({
+      name: 'Back',
+      exercises: Array.from({ length: 6 }, (_, i) => ({ id: `e${i}`, name: `Exercise ${i + 1}`, sets: 3, reps: 10 })),
+    })
+    await scheduleRepo.setDay(1, back.id) // Tuesday
+    return { back, oats }
+  }
+
+  const on = (y: number, m: number, d: number) => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(y, m - 1, d, 9, 0))
+  }
+
+  it('a Tuesday scheduled as Back opens as a training day with Back and the training meals', async () => {
+    on(2026, 12, 29)
+    await seedWeek()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log).not.toBeNull())
+    expect(result.current.log?.dayType).toBe('training')
+    expect(result.current.log?.session?.name).toBe('Back')
+    expect(result.current.log?.session?.exercises).toHaveLength(6)
+    expect(result.current.log?.entries.map((e) => e.name)).toEqual(['Breakfast'])
+  })
+
+  it('a rest Wednesday opens as a rest day with no session', async () => {
+    on(2026, 12, 30)
+    await seedWeek()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log).not.toBeNull())
+    expect(result.current.log?.dayType).toBe('rest')
+    expect(result.current.log?.session).toBeUndefined()
+    expect(result.current.log?.entries.map((e) => e.name)).toEqual(['Soup'])
+  })
+
+  it('rebuilds an untouched today when a new schedule arrives from another device', async () => {
+    on(2026, 12, 30)
+    const { back } = await seedWeek()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.dayType).toBe('rest'))
+    await act(async () => {
+      await applyRemote([{ kind: 'schedule', id: 'week', data: { id: 'week', days: [null, null, back.id, null, null, null, null] }, updatedAt: Date.now() + 1000 }])
+    })
+    await waitFor(() => expect(result.current.log?.session?.name).toBe('Back'))
+    expect(result.current.log?.dayType).toBe('training')
+    expect((await dayLogsRepo.get('2026-12-30'))?.session?.sessionId).toBe(back.id)
+  })
+
+  it('does not rebuild a today the owner already changed', async () => {
+    on(2026, 12, 30)
+    const { back } = await seedWeek()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.dayType).toBe('rest'))
+    await act(() => result.current.actions.toggle(result.current.log!.entries[0].id))
+    await act(async () => {
+      await applyRemote([{ kind: 'schedule', id: 'week', data: { id: 'week', days: [null, null, back.id, null, null, null, null] }, updatedAt: Date.now() + 1000 }])
+    })
+    await new Promise((r) => setTimeout(r, 50))
+    expect(result.current.log?.dayType).toBe('rest')
+    expect((await dayLogsRepo.get('2026-12-30'))?.session).toBeUndefined()
+  })
+
+  it('the refill of an empty untouched day keeps the session', async () => {
+    on(2026, 12, 29)
+    const { back } = await seedWeek()
+    await dayLogsRepo.put({ date: '2026-12-29', dayType: 'training', entries: [], updatedAt: 0 })
+    await db.dayLogs.update('2026-12-29', { updatedAt: 0 })
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.entries.map((e) => e.name)).toEqual(['Breakfast']))
+    expect(result.current.log?.session?.sessionId).toBe(back.id)
+  })
+
+  it('reloads when a session changes on another device', async () => {
+    on(2026, 12, 29)
+    const { back } = await seedWeek()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.session?.name).toBe('Back'))
+    // The day is untouched, so a deleted session turns it into... still the snapshot; only a reload is asked for.
+    const loads = vi.spyOn(dayLogsRepo, 'getOrCreate')
+    await act(async () => {
+      await applyRemote([{ kind: 'session', id: back.id, data: { ...back, name: 'Back day' }, updatedAt: back.updatedAt + 1000 }])
+    })
+    await waitFor(() => expect(loads).toHaveBeenCalled())
+  })
+
+  it('a remote exercise tick and a local meal tick both survive', async () => {
+    on(2026, 12, 29)
+    await seedWeek()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.session).toBeDefined())
+    const local = result.current.log!
+    const ticked = { ...local.session!, exercises: local.session!.exercises.map((e, i) => ({ ...e, done: i === 0 })) }
+    // Another device ticked the first exercise; its copy is newer. No event yet (still in flight).
+    await db.dayLogs.put({ ...local, session: ticked, touched: true, updatedAt: Date.now() + 1000 })
+    await act(() => result.current.actions.toggle(local.entries[0].id))
+    const stored = await dayLogsRepo.get(local.date)
+    expect(stored?.entries[0].ticked).toBe(true)
+    expect(stored?.session?.exercises[0].done).toBe(true)
   })
 })

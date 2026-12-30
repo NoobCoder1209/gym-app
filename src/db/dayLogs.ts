@@ -39,13 +39,12 @@ export const dayLogsRepo = {
   async putUntouched(log: DayLog, basedOn?: DayLog): Promise<boolean> {
     return db.transaction('rw', db.dayLogs, async () => {
       const stored = await db.dayLogs.get(log.date)
-      // Only over a day that is still empty and untouched: a sync (or the owner) may have written
-      // a real day between reading it and now, and that must win.
+      // Only over a day that is still untouched: a sync (or the owner) may have written a real day
+      // between reading it and now, and that must win.
       const untouched =
         stored !== undefined &&
         !stored.touched &&
         stored.deletedAt === undefined &&
-        stored.entries.length === 0 &&
         (stored.updatedAt === 0 || (basedOn !== undefined && JSON.stringify(stored) === JSON.stringify(basedOn)))
       if (!untouched) return false
       // Keep the stored stamp: 0 for a never-edited day, or the real stamp of a day it matched.

@@ -8,44 +8,61 @@ import {
   replaceEntry,
   setEntryAmounts,
   setEntryGrams,
+  setTodaySession,
   switchDayType,
   toggleEntry,
 } from '../../core/day'
+import { plannedFor } from '../../core/training'
 import { dayTotals, remaining } from '../../core/nutrition'
-import type { DayLog, DayType, DayTypeId, Food, Meal } from '../../core/types'
+import type { DayLog, DayType, DayTypeId, Food, Meal, TrainingSession } from '../../core/types'
 import { db } from '../../db/db'
 import { stamp } from '../../db/stamp'
 import { onRemoteChanges } from '../../sync/events'
 import { dayLogsRepo } from '../../db/dayLogs'
 import { dayTypesRepo } from '../../db/dayTypes'
 import { mealsRepo } from '../../db/meals'
-
-/** Default day type for a new day, until Plan 3 drives it from the weekly schedule. */
-const DEFAULT_DAY_TYPE: DayTypeId = 'training'
+import { scheduleRepo } from '../../db/schedule'
+import { sessionsRepo } from '../../db/sessions'
 
 async function foodMap(): Promise<Map<string, Food>> {
   return new Map((await db.foods.toArray()).map((f) => [f.id, f]))
 }
 
-async function build(date: string, dayType: DayType): Promise<DayLog> {
+async function sessionMap(): Promise<Map<string, TrainingSession>> {
+  return new Map((await db.sessions.toArray()).map((s) => [s.id, s]))
+}
+
+async function build(date: string, dayType: DayType, session: TrainingSession | null): Promise<DayLog> {
   const [meals, foods] = await Promise.all([mealsRepo.all(), foodMap()])
-  return buildDayLog(date, dayType, meals, foods)
+  return buildDayLog(date, dayType, meals, foods, session)
+}
+
+/** What the weekly schedule says this date should be. */
+async function planned(date: string) {
+  const [schedule, sessions] = await Promise.all([scheduleRepo.get(), sessionMap()])
+  return plannedFor(schedule, date, sessions)
 }
 
 async function loadDay(date: string): Promise<{ log: DayLog; dayType: DayType }> {
-  let log = await dayLogsRepo.getOrCreate(date, async () => build(date, await dayTypesRepo.get(DEFAULT_DAY_TYPE)))
-  const dayType = await dayTypesRepo.get(log.dayType)
-  // First run: the day was created before any default meals existed. Fill it in now.
-  if (!log.touched && log.entries.length === 0 && dayType.mealIds.length > 0) {
-    const rebuilt = await build(date, dayType)
-    if (rebuilt.entries.length > 0) {
-      // Still untouched: a server copy of this day (another device) must win over it.
-      const next = { ...rebuilt, updatedAt: 0 }
-      if (await dayLogsRepo.putUntouched(next, log)) log = next
-      else log = (await dayLogsRepo.get(date)) ?? log
+  const plan = await planned(date)
+  let log = await dayLogsRepo.getOrCreate(date, async () => build(date, await dayTypesRepo.get(plan.dayType), plan.session))
+  // While the owner hasn't touched the day, it follows the schedule and the default meals: a new
+  // schedule (maybe from another device), or default meals set up after the day was created.
+  if (!log.touched) {
+    const wanted = await dayTypesRepo.get(plan.dayType)
+    const offSchedule = log.dayType !== plan.dayType || (log.session?.sessionId ?? null) !== (plan.session?.id ?? null)
+    const needsMeals = log.entries.length === 0 && wanted.mealIds.length > 0
+    if (offSchedule || needsMeals) {
+      const rebuilt = await build(date, wanted, plan.session)
+      if (offSchedule || rebuilt.entries.length > 0) {
+        // Still untouched: a server copy of this day (another device) must win over it.
+        const next = { ...rebuilt, updatedAt: 0 }
+        if (await dayLogsRepo.putUntouched(next, log)) log = (await dayLogsRepo.get(date)) ?? next
+        else log = (await dayLogsRepo.get(date)) ?? log
+      }
     }
   }
-  return { log, dayType }
+  return { log, dayType: await dayTypesRepo.get(log.dayType) }
 }
 
 /** Milliseconds until just after the next local midnight. */
@@ -80,12 +97,18 @@ export function useToday() {
     }
   }, [date])
 
-  // Reload when a sync writes today's log, a day type or a meal (Today shows all of them).
+  // Reload when a sync writes today's log, a day type, a meal, a session or the schedule.
   const [reloads, setReloads] = useState(0)
   useEffect(
     () =>
       onRemoteChanges((keys) => {
-        if (keys.some((k) => k === `dayLog:${dateRef.current}` || k.startsWith('dayType:') || k.startsWith('meal:'))) {
+        const relevant = (k: string) =>
+          k === `dayLog:${dateRef.current}` ||
+          k === 'schedule:week' ||
+          k.startsWith('dayType:') ||
+          k.startsWith('meal:') ||
+          k.startsWith('session:')
+        if (keys.some(relevant)) {
           setReloads((n) => n + 1)
         }
       }),
@@ -126,7 +149,9 @@ export function useToday() {
       // Unchanged since the screen loaded it: keep the optimistic result, so new entry ids
       // (a meal swap) stay the same and the rows on screen don't remount.
       const unchanged =
-        stored.dayType === mem.dayType && JSON.stringify(stored.entries) === JSON.stringify(mem.entries)
+        stored.dayType === mem.dayType &&
+        JSON.stringify(stored.entries) === JSON.stringify(mem.entries) &&
+        JSON.stringify(stored.session) === JSON.stringify(mem.session)
       const base = unchanged ? optimistic : fn(stored)
       const next: DayLog = { ...base, touched: true, updatedAt: stamp(stored) }
       await db.dayLogs.put(next)
@@ -161,6 +186,16 @@ export function useToday() {
       replaceEntry: async (entryId: string, meal: Meal) => {
         const foods = await foodMap()
         await apply((l) => replaceEntry(l, entryId, meal, foods))
+      },
+      /** Today's training: a session id makes it a training day with that session, null a rest day. */
+      setTodaySession: async (sessionId: string | null, swapMeals: boolean) => {
+        const session = sessionId ? ((await sessionsRepo.get(sessionId)) ?? null) : null
+        const [dayType, meals, foods] = await Promise.all([
+          dayTypesRepo.get(session ? 'training' : 'rest'),
+          mealsRepo.all(),
+          foodMap(),
+        ])
+        await apply((l) => setTodaySession(l, session, dayType, meals, foods, swapMeals), dayType)
       },
       switchDayType: async (id: DayTypeId, swapMeals: boolean) => {
         const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), foodMap()])

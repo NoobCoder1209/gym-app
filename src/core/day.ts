@@ -1,5 +1,6 @@
 import { newId } from './id'
-import type { DayLog, DayType, Food, LogEntry, LoggedItem, Meal } from './types'
+import { snapshotSession } from './training'
+import type { DayLog, DayType, Food, LogEntry, LoggedItem, Meal, TrainingSession } from './types'
 
 const live = <T extends { deletedAt?: number }>(x: T | undefined): x is T => x !== undefined && x.deletedAt === undefined
 
@@ -40,8 +41,16 @@ const mapEntry = (log: DayLog, entryId: string, fn: (e: LogEntry) => LogEntry): 
  * Items are snapshots, so later edits to meals or foods do not change this day.
  * Missing or deleted meals and foods are skipped.
  */
-export function buildDayLog(date: string, dayType: DayType, meals: Meal[], foods: Map<string, Food>): DayLog {
-  return { date, dayType: dayType.id, entries: plannedEntries(dayType, meals, foods), updatedAt: Date.now() }
+export function buildDayLog(
+  date: string,
+  dayType: DayType,
+  meals: Meal[],
+  foods: Map<string, Food>,
+  session?: TrainingSession | null,
+): DayLog {
+  const log: DayLog = { date, dayType: dayType.id, entries: plannedEntries(dayType, meals, foods), updatedAt: Date.now() }
+  if (session) log.session = snapshotSession(session)
+  return log
 }
 
 export function toggleEntry(log: DayLog, entryId: string): DayLog {
@@ -109,9 +118,30 @@ export function switchDayType(
   meals: Meal[],
   foods: Map<string, Food>,
 ): DayLog {
-  if (!swapMeals) return { ...log, dayType: dayType.id }
+  const next: DayLog = { ...log, dayType: dayType.id }
+  // A rest day has no session, unless the owner already started it (then the ticks stay).
+  if (dayType.id === 'rest' && next.session && !next.session.exercises.some((e) => e.done)) delete next.session
+  if (!swapMeals) return next
   const kept = log.entries.filter((e) => e.ticked || e.edited || !e.planned)
   const keptMeals = new Set(kept.filter((e) => e.planned).map((e) => e.sourceMealId))
   const added = plannedEntries(dayType, meals, foods).filter((e) => !keptMeals.has(e.sourceMealId))
-  return { ...log, dayType: dayType.id, entries: [...kept, ...added] }
+  return { ...next, entries: [...kept, ...added] }
+}
+
+/**
+ * Changes today's training: a session makes it a training day with a fresh copy of that session;
+ * null makes it a rest day with no session. Meals follow `switchDayType` (swapped when asked).
+ */
+export function setTodaySession(
+  log: DayLog,
+  session: TrainingSession | null,
+  targetDayType: DayType,
+  meals: Meal[],
+  foods: Map<string, Food>,
+  swapMeals: boolean,
+): DayLog {
+  const next = switchDayType({ ...log, session: undefined }, targetDayType, swapMeals, meals, foods)
+  delete next.session
+  if (session) next.session = snapshotSession(session)
+  return next
 }
