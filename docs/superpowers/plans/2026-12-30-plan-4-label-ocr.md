@@ -62,6 +62,82 @@ Owner's choices on 2026-12-30: review screen **A** (`docs/superpowers/mockups/la
 4. **A translation that comes back empty, the same as the input, or as a MyMemory warning** (e.g. "MYMEMORY WARNING: YOU USED ALL AVAILABLE FREE TRANSLATIONS"): keep the original and don't cache it. *(Task 4 test)*
 5. **Memory on iPhone:** the worker is terminated after each read, and bitmaps and canvases are released. Opening the label reader five times in a row doesn't keep growing memory. *(Task 1: a test asserts terminate and close are called.)*
 
+## Amendments after PR review (these override the task text below)
+
+**Blockers**
+- **B1, works offline after the first read.**
+  - Self-host the Tesseract worker and core: copy `tesseract.js/dist/worker.min.js` and `tesseract.js-core/tesseract-core-{simd-lstm,lstm}.wasm.js` into `public/tesseract/` with a small `scripts/copy-tesseract.mjs` run by `prebuild`/`predev`.
+  - Pass `workerPath`, `corePath` (folder) and `workerBlobURL: false`.
+  - Add a workbox `runtimeCaching` **CacheFirst** route for `/gym-app/tesseract/` and for the `@tesseract.js-data` traineddata URLs on cdn.jsdelivr.net, both pinned to explicit versions. They're not precached, so they download once on first use.
+  - Task 1 Step 4 adds a manual check that a read works in airplane mode after one online read. The `simd-lstm` core needs iOS 16.4+; the `lstm` core is shipped as the fallback.
+- **B2, models:** use `bul`+`eng` **`4.0.0_best_int`** from `@tesseract.js-data` (the default `langPath`, pinned): 4.4 MB plus the 1.5 MB core, **about 6 MB once**. The "fast" model is dropped.
+- **B3, version:** `tesseract.js` **`^7.0.0`**. Recognise with `worker.recognize(canvas, {}, { blocks: true })` and flatten `blocks → paragraphs → lines → words` into `{ text, confidence, line }`, where `line` is a running index. Tests mock a v7 `blocks` result.
+- **B4, "of which":** cut each line at `от които` / `от тях` / `в т.ч.` / `of which` and parse only the part before it. Skip lines that start with those words, or with `-` / `–` followed by `наситени|захари|saturates|sugars`. The single-line "Мазнини 9,8 g, от които наситени 1,2 g" gives fat 9.8 and has its own fixture.
+- **B5, when names get translated:**
+  - Translate on **blur** of Name, with a 5 s budget. Never on save; save never waits for the network.
+  - Rule, with no flag needed: translate only when `hasCyrillic(name) && (!nameOriginal || nameOriginal === name)`.
+  - On success: Name becomes the English text, Original name the Cyrillic text, and the hint shows "Translated from X". Edits after that are final.
+  - Open Food Facts: translate inside the "Looking up" step with a **3 s** budget, before the single `put`. On timeout, the Bulgarian name is saved, and a later edit's blur retries.
+  - **Existing foods aren't backfilled**; they get translated the next time they're edited (owner's call, implied by this rule).
+
+**Should-fix**
+- **S1:** set `gym:ocr-ready` in localStorage after the first successful read. The size note shows only while it isn't set. Progress is step-based, not a byte count.
+- **S2:**
+  - Return `offline_first_use` when `!navigator.onLine`, or when any load-stage error happens while `gym:ocr-ready` isn't set. Return `failed` otherwise.
+  - Timeouts: 90 s for loading, 30 s for recognising.
+  - Tests: `createWorker` rejecting with `Error('Network error…')`, and a `createWorker` that never resolves (fake timers) ending in `failed`.
+- **S3, preprocess:**
+  - Try `createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth/resizeHeight })`. On TypeError, retry without options. Then fall back to `<img>` plus `decode()` (EXIF is honoured since iOS 13.4).
+  - `release()` does `bitmap.close()`, `canvas.width = canvas.height = 0` and `URL.revokeObjectURL`.
+  - Invert the image when mean luminance is under 0.4 (white-on-colour tables).
+  - Task 5 adds a portrait EXIF-6 photo check.
+- **S4, capture:**
+  - Reset `input.value = ''` after each pick, and don't trust `file.type` (HEIC).
+  - If decoding fails, show "Couldn't open that photo. Try another one."
+  - Known limit: iOS may reload the PWA while the camera is open on low-memory phones.
+- **S5, parser patterns:**
+  - Units `кДж`/`KJ`/`kj`, `г`, `мл`, `100 г`.
+  - Paired energy values like `kJ/kcal 1520/363` and `363 kcal / 1520 kJ` are assigned by unit.
+  - The thousands separator `1 520`.
+  - Ignore numbers followed by `%`.
+  - Skip reference-intake lines (`RI|Reference|Референт|РД|прием`).
+  - Keywords match at the start of a line (after an optional `-`), longest first, and the first match wins.
+  - A label line with no number takes the first unused number from the next 1–2 lines, marked check.
+  - Two columns: when both a `100 g/ml` header and a `порция|portion|serving` header are found, use the 100 column's index. With no header and two numbers, take the first, marked check.
+  - `следи` / `traces` → 0, marked check.
+  - Every pattern gets a fixture.
+- **S6:** fixtures are `.json` `{ text, words }`, or `.txt` where every word has confidence 95. Task 5 saves the real Tesseract output from 3 real labels as extra fixtures.
+- **S7, FoodForm:**
+  - `FoodFormInitial.per100` becomes `Partial<Nutrients>`, so missing fields show empty, not 0.
+  - Label foods get their own incomplete banner: "Values with an amber border were hard to read. Check them against the label."
+  - kcal stays marked check if it was filled from the macros.
+  - **"Photo of label" is also offered on the incomplete form for an OFF product with no nutrients.** It fills the saved food (same `id`, current `updatedAt`) instead of creating a duplicate.
+- **S8, MyMemory:**
+  - Build the URL with `URLSearchParams`, and cap `q` at 500 bytes.
+  - Return null when any of these hold:
+    - the response is not ok
+    - `Number(responseStatus) !== 200`
+    - `quotaFinished === true`
+    - `translatedText` is empty, or starts with `MYMEMORY WARNING` / `INVALID`
+    - the result equals the input (trimmed and lowercased) or still contains Cyrillic
+  - Decode HTML entities.
+  - The cache key is `gym:tr:` plus the trimmed, lowercased text.
+  - The anonymous free limit is about 5000 characters a day, which is fine.
+  - Task 5 doesn't assert exact wording (live answers differ, e.g. "Oatmeal cookies").
+- **S9, privacy text** for the Settings switch help and the constraint: "Food names with Cyrillic letters are sent to MyMemory (Translated srl, Italy) over HTTPS to get an English name. MyMemory sees the name and your IP address and may keep the text. Photos and nutrition values never leave the phone."
+- **S10:**
+  - Translated names sync as normal edits.
+  - The switch is per device.
+  - Past day logs keep the `foodName` they snapshotted (intended).
+
+**Nits adopted**
+- Fix the macro arithmetic: 11·4 + 58·4 + 9.8·9 + 6.1·2 = 376.4, a 3.7% difference.
+- Write the conversion as "kcal = kJ ÷ 4.184", rounded to 1 decimal.
+- Pure logic goes in `src/core/label.ts` and `src/core/translate.ts`. Browser glue stays in `src/label/`.
+- Record the size of `dist/assets/index-*.js` before the change, as the bundle baseline.
+- If a CSP is ever added: `worker-src 'self'`, `script-src 'wasm-unsafe-eval'`, `connect-src api.mymemory.translated.net cdn.jsdelivr.net`.
+- Review Focus 5 memory: unit tests check that `terminate`, `close` and `release` are called. The real memory behaviour is a device check in Task 5.
+
 ---
 
 ### Task 1: Capture, preprocessing and the OCR worker
@@ -102,7 +178,7 @@ Owner's choices on 2026-12-30: review screen **A** (`docs/superpowers/mockups/la
   - `"Мазнини 9,8 g\nот които наситени 1,2 g"` → fat 9.8
   - `"Белтъци <0,5 g"` → protein 0.5, check
   - `"100 ml"` → per `ml`
-  - kcal 363 with macros P 11, C 58, F 9.8, Fib 6.1 (calculated 377, a 3.8% difference) → no mismatch check
+  - kcal 363 with macros P 11, C 58, F 9.8, Fib 6.1 (calculated 376.4, a 3.7% difference) → no mismatch check
 - [ ] **Step 2:** Run them. Expected: FAIL.
 - [ ] **Step 3:** Implement.
 - [ ] **Step 4:** Run them. Expected: PASS.
