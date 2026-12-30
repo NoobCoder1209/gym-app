@@ -1,0 +1,116 @@
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  .phones{display:flex;gap:26px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+  .pick{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:18px;border:2px solid transparent;transition:border-color .2s}
+  .pick.selected{border-color:#3b82f6}
+  .pick h3{margin:4px 0 0}
+  .pick p{margin:0;max-width:290px;font-size:13px;opacity:.8;text-align:center}
+  .ph{width:300px;height:640px;border-radius:40px;overflow:hidden;position:relative;box-shadow:0 24px 60px rgba(0,0,0,.4);border:7px solid #050607;background:#16181c;color:#e9ebee;font-family:Manrope,sans-serif;font-size:14px}
+  .pad{padding:18px 16px 0}
+  .back{color:#3b82f6;font-size:14px;font-weight:600}
+  .h1{font-size:22px;font-weight:800;letter-spacing:-.02em;margin-top:6px}
+  .sub{font-size:12px;color:#7d848e;margin-top:2px}
+  .photo{margin-top:10px;height:96px;border-radius:14px;background:linear-gradient(135deg,#efe9dc,#d9d0bf);position:relative;overflow:hidden;color:#333;font-size:9px;padding:8px 10px;line-height:1.5;font-family:Arial,sans-serif}
+  .photo b{font-size:10px}
+  .f{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .fld{background:#1f2329;border-radius:12px;padding:8px 10px;border:1.5px solid transparent}
+  .fld.full{grid-column:span 2}
+  .fld label{display:block;font-size:11px;color:#7d848e}
+  .fld .v{font-size:16px;font-weight:700;margin-top:2px}
+  .fld.read{border-color:#2f5ea8}
+  .fld.check{border-color:#f59e0b}
+  .fld.check label:after{content:" · check";color:#f59e0b}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px}
+  .legend{display:flex;gap:12px;font-size:11px;color:#7d848e;margin-top:8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+  .btn{margin-top:12px;text-align:center;padding:12px;border-radius:12px;background:#3b82f6;color:#fff;font-weight:700}
+  .btn2{margin-top:8px;text-align:center;padding:10px;border-radius:12px;background:#272b31;font-weight:600;font-size:13px}
+  .big{margin-top:10px;height:300px;border-radius:16px;background:linear-gradient(135deg,#efe9dc,#d9d0bf);position:relative;color:#333;font-family:Arial,sans-serif;font-size:11px;padding:12px;line-height:2}
+  .big .row{display:flex;justify-content:space-between}
+  .box{outline:2px solid #3b82f6;outline-offset:1px;border-radius:3px;padding:0 2px;background:rgba(59,130,246,.15);font-weight:700}
+  .box.warn{outline-color:#f59e0b;background:rgba(245,158,11,.2)}
+  .tip{position:absolute;right:12px;top:150px;background:#1e2126;color:#e9ebee;font-family:Manrope;border-radius:10px;padding:8px 10px;font-size:12px;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+  .sum{display:flex;justify-content:space-between;margin-top:12px;font-size:13px}
+  .sum b{display:block;font-size:16px}
+  .ln{display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #23262c;font-size:12px}
+  .ln .src{flex:1;color:#a7adb5;font-family:ui-monospace,monospace;font-size:11px}
+  .ln .ar{color:#3a3f47}
+  .ln .to{width:92px;text-align:right;font-weight:700}
+  .ln .to small{display:block;font-weight:500;color:#7d848e;font-size:10px}
+  .ln.warn .to{color:#f59e0b}
+  .name{margin-top:12px;background:#1f2329;border-radius:12px;padding:10px}
+  .name label{font-size:11px;color:#7d848e}
+  .name .v{font-weight:700;font-size:15px;margin-top:2px}
+  .name .o{font-size:12px;color:#7d848e;margin-top:2px}
+</style>
+
+<h2>Photo of a label: checking what was read</h2>
+<p class="subtitle">After you photograph a Bulgarian label, the app reads the numbers on the phone. Three ways to show you what it read so you can fix mistakes before saving.</p>
+
+<div class="phones">
+
+<div class="pick" data-choice="label-a" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="back">‹ Add food</div>
+    <div class="h1">Check the label</div>
+    <div class="sub">Read from your photo. Fix anything that's wrong.</div>
+    <div class="photo"><b>Хранителна стойност на 100 g</b><br>Енергия 1520 kJ / 363 kcal<br>Мазнини 9,8 g · Въглехидрати 58 g<br>Белтъци 11 g · Влакнини 6,1 g</div>
+    <div class="name"><label>Name</label><div class="v">Oat biscuits</div><div class="o">Овесени бисквити, translated</div></div>
+    <div class="f">
+      <div class="fld full read"><label>kcal per 100 g</label><div class="v">363</div></div>
+      <div class="fld read"><label><span class="dot" style="background:#f43f5e"></span>Protein</label><div class="v">11 g</div></div>
+      <div class="fld read"><label><span class="dot" style="background:#f59e0b"></span>Carbs</label><div class="v">58 g</div></div>
+      <div class="fld read"><label><span class="dot" style="background:#a855f7"></span>Fat</label><div class="v">9.8 g</div></div>
+      <div class="fld check"><label><span class="dot" style="background:#22c55e"></span>Fibre</label><div class="v">6.1 g</div></div>
+    </div>
+    <div class="legend"><span><i style="border:1.5px solid #2f5ea8"></i>read from label</span><span><i style="border:1.5px solid #f59e0b"></i>not sure, check it</span></div>
+    <div class="btn">Save food</div>
+  </div></div>
+  <h3>A. The food form, filled in</h3>
+  <p>The usual food form with the values filled in. A small photo sits on top, and values it's unsure about have an amber border. Familiar and quick.</p>
+</div>
+
+<div class="pick" data-choice="label-b" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="back">‹ Add food</div>
+    <div class="h1">Check the label</div>
+    <div class="sub">Tap a number to fix it</div>
+    <div class="big">
+      <b>Хранителна стойност на 100 g</b>
+      <div class="row"><span>Енергия</span><span>1520 kJ / <span class="box">363 kcal</span></span></div>
+      <div class="row"><span>Мазнини</span><span class="box">9,8 g</span></div>
+      <div class="row"><span>от които наситени</span><span>1,2 g</span></div>
+      <div class="row"><span>Въглехидрати</span><span class="box">58 g</span></div>
+      <div class="row"><span>от които захари</span><span>21 g</span></div>
+      <div class="row"><span>Влакнини</span><span class="box warn">6,1 g</span></div>
+      <div class="row"><span>Белтъци</span><span class="box">11 g</span></div>
+      <div class="tip">Fibre: 6.1 g?<br><b style="color:#3b82f6">Yes</b> &nbsp; Change</div>
+    </div>
+    <div class="sum"><div><b>363</b>kcal</div><div><b>11</b>P</div><div><b>58</b>C</div><div><b>9.8</b>F</div><div><b>6.1</b>Fib</div></div>
+    <div class="btn">Looks right, next</div>
+  </div></div>
+  <h3>B. On the photo itself</h3>
+  <p>Your photo, with each number the app used boxed right on the label. Tap a box to correct it. You can see exactly where each value came from.</p>
+</div>
+
+<div class="pick" data-choice="label-c" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="back">‹ Add food</div>
+    <div class="h1">Check the label</div>
+    <div class="sub">Each line it found, and what it became</div>
+    <div style="margin-top:8px">
+      <div class="ln"><div class="src">Енергия 1520 kJ / 363 kcal</div><div class="ar">→</div><div class="to">363<small>kcal</small></div></div>
+      <div class="ln"><div class="src">Белтъци 11 g</div><div class="ar">→</div><div class="to">11 g<small>protein</small></div></div>
+      <div class="ln"><div class="src">Въглехидрати 58 g</div><div class="ar">→</div><div class="to">58 g<small>carbs</small></div></div>
+      <div class="ln"><div class="src">Мазнини 9,8 g</div><div class="ar">→</div><div class="to">9.8 g<small>fat</small></div></div>
+      <div class="ln warn"><div class="src">Влакнини 6,1 g</div><div class="ar">→</div><div class="to">6.1 g<small>fibre, check</small></div></div>
+    </div>
+    <div class="name"><label>Name</label><div class="v">Oat biscuits</div><div class="o">Овесени бисквити, translated</div></div>
+    <div class="btn">Save food</div>
+    <div class="btn2">Take the photo again</div>
+  </div></div>
+  <h3>C. Line by line</h3>
+  <p>Each label line next to the value it turned into, Bulgarian on the left and English on the right. Tap a line to fix it. Shows what was read without the photo.</p>
+</div>
+
+</div>
