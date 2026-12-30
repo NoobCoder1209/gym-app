@@ -99,24 +99,33 @@ function enhance(ctx: CanvasRenderingContext2D, width: number, height: number): 
 /** Prepares a label photo for OCR, on the main thread (well under a second on a phone). */
 export async function preprocess(file: File): Promise<Prepared> {
   const src = await decode(file)
-  const scale = LONG_SIDE / Math.max(src.width, src.height)
-  const width = Math.max(1, Math.round(src.width * scale))
-  const height = Math.max(1, Math.round(src.height * scale))
-
   const thumb = document.createElement('canvas')
-  const tScale = THUMB_SIDE / Math.max(src.width, src.height)
-  thumb.width = Math.max(1, Math.round(src.width * tScale))
-  thumb.height = Math.max(1, Math.round(src.height * tScale))
-  context(thumb).drawImage(src.image, 0, 0, thumb.width, thumb.height)
-  const thumbUrl = thumb.toDataURL('image/jpeg', 0.75)
-  thumb.width = thumb.height = 0
-
   const canvas = document.createElement('canvas')
-  canvas.width = width
-  canvas.height = height
-  const ctx = context(canvas)
-  ctx.drawImage(src.image, 0, 0, width, height)
-  enhance(ctx, width, height)
+  let thumbUrl: string
+  try {
+    const scale = LONG_SIDE / Math.max(src.width, src.height)
+    const width = Math.max(1, Math.round(src.width * scale))
+    const height = Math.max(1, Math.round(src.height * scale))
+
+    const tScale = THUMB_SIDE / Math.max(src.width, src.height)
+    thumb.width = Math.max(1, Math.round(src.width * tScale))
+    thumb.height = Math.max(1, Math.round(src.height * tScale))
+    context(thumb).drawImage(src.image, 0, 0, thumb.width, thumb.height)
+    thumbUrl = thumb.toDataURL('image/jpeg', 0.75)
+    thumb.width = thumb.height = 0
+
+    canvas.width = width
+    canvas.height = height
+    const ctx = context(canvas)
+    ctx.drawImage(src.image, 0, 0, width, height)
+    enhance(ctx, width, height)
+  } catch (e) {
+    // Give everything back before failing: on an iPhone a 12 MP bitmap is a lot of memory.
+    src.close()
+    thumb.width = thumb.height = 0
+    canvas.width = canvas.height = 0
+    throw e
+  }
 
   let released = false
   return {

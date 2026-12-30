@@ -1,4 +1,4 @@
-// Copies the Tesseract.js worker and the LSTM cores into public/tesseract/<version>/, so the label
+// Copies the Tesseract.js worker and the LSTM cores into public/tesseract/<js>-<core>/, so the label
 // reader is served from the app itself (and cached by the service worker) instead of a CDN.
 // Run by `predev` and `prebuild`. public/tesseract/ is gitignored.
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
@@ -7,7 +7,9 @@ import { fileURLToPath } from 'node:url'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 const nm = (...p) => join(root, 'node_modules', ...p)
-const version = JSON.parse(readFileSync(nm('tesseract.js', 'package.json'), 'utf8')).version
+const versionOf = (name) => JSON.parse(readFileSync(nm(name, 'package.json'), 'utf8')).version
+// Both versions in the folder name, so a new core alone also gets new URLs (and caches).
+const version = `${versionOf('tesseract.js')}-${versionOf('tesseract.js-core')}`
 const out = join(root, 'public', 'tesseract', version)
 
 const files = [

@@ -11,7 +11,13 @@ type Block = { paragraphs?: { lines?: { words?: { text: string; confidence: numb
 type CreateWorker = (
   langs: string[],
   oem: number,
-  options: { workerPath: string; corePath: string; workerBlobURL: boolean; logger: (m: { status: string; progress: number }) => void },
+  options: {
+    workerPath: string
+    corePath: string
+    workerBlobURL: boolean
+    logger: (m: { status: string; progress: number }) => void
+    errorHandler: (e: unknown) => void
+  },
 ) => Promise<Worker>
 
 /** Set after the first successful read: the reader (worker, core, language data) is cached. */
@@ -21,7 +27,8 @@ const READ_TIMEOUT_MS = 30_000
 /** Tesseract's LSTM-only engine, which the `best_int` models need. */
 const OEM_LSTM_ONLY = 1
 
-const base = `${import.meta.env.BASE_URL}tesseract/${__TESSERACT_VERSION__}/`
+/** Where the self-hosted worker and cores live: versioned by tesseract.js and tesseract.js-core. */
+export const TESSERACT_BASE = `${import.meta.env.BASE_URL}tesseract/${__TESSERACT_VERSION__}/`
 
 class Timeout extends Error {}
 
@@ -100,20 +107,46 @@ export async function readLabel(
   let stage: 'load' | 'read' = 'load'
   let worker: Worker | undefined
   let creating: Promise<Worker> | undefined
+  // The Web Worker tesseract spawns, so it can be stopped even when createWorker never settles.
+  let raw: { terminate(): void } | undefined
   try {
     const createWorker: CreateWorker =
       deps?.createWorker ?? ((await import('tesseract.js')).createWorker as unknown as CreateWorker)
     onProgress?.({ stage: 'download', progress: 0 })
-    creating = createWorker(['bul', 'eng'], OEM_LSTM_ONLY, {
-      workerPath: `${base}worker.min.js`,
-      corePath: base,
-      workerBlobURL: false,
-      logger: (m) => {
-        const p = progressOf(m)
-        if (p) onProgress?.(p)
-      },
-    })
-    worker = await within(creating, LOAD_TIMEOUT_MS)
+    // tesseract.js v7 reports a failed language download only through errorHandler (otherwise it
+    // throws where nobody can catch it) and never settles createWorker; race against it.
+    let failLoad!: (e: unknown) => void
+    const loadError = new Promise<never>((_, reject) => (failLoad = reject))
+    loadError.catch(() => {})
+    const RealWorker = globalThis.Worker as (typeof globalThis.Worker) | undefined
+    if (RealWorker) {
+      const Base: typeof globalThis.Worker = RealWorker
+      const capture = (w: { terminate(): void }) => {
+        raw = w
+      }
+      // Only around the synchronous part of createWorker, which spawns the worker.
+      globalThis.Worker = class extends Base {
+        constructor(...args: ConstructorParameters<typeof globalThis.Worker>) {
+          super(...args)
+          capture(this)
+        }
+      }
+    }
+    try {
+      creating = createWorker(['bul', 'eng'], OEM_LSTM_ONLY, {
+        workerPath: `${TESSERACT_BASE}worker.min.js`,
+        corePath: TESSERACT_BASE,
+        workerBlobURL: false,
+        logger: (m) => {
+          const p = progressOf(m)
+          if (p) onProgress?.(p)
+        },
+        errorHandler: (e) => failLoad(e),
+      })
+    } finally {
+      if (RealWorker) globalThis.Worker = RealWorker
+    }
+    worker = await within(Promise.race([creating, loadError]), LOAD_TIMEOUT_MS)
     stage = 'read'
     onProgress?.({ stage: 'read', progress: 0 })
     const { data } = await within(worker.recognize(image, {}, { blocks: true }), READ_TIMEOUT_MS)
@@ -125,9 +158,14 @@ export async function readLabel(
     }
     return { text: data.text ?? '', words: flatten(data.blocks) }
   } catch (e) {
-    if (!worker && creating) {
-      // Loading timed out: if the worker turns up later, shut it down.
-      void creating.then((w) => w.terminate()).catch(() => {})
+    if (!worker) {
+      // Loading failed or timed out: stop the Web Worker now, and a late tesseract worker too.
+      try {
+        raw?.terminate()
+      } catch {
+        // already gone
+      }
+      void creating?.then((w) => w.terminate()).catch(() => {})
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return { error: 'offline_first_use' }
     // Before the first successful read, a load failure means the files couldn't be downloaded.

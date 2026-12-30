@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { readLabel as read } from './ocr'
+import { readLabel as read, TESSERACT_BASE } from './ocr'
 
 // The mocks only implement what readLabel uses.
 const readLabel = (c: HTMLCanvasElement, p: Parameters<typeof read>[1], deps: { createWorker: unknown }) =>
@@ -50,8 +50,8 @@ describe('readLabel', () => {
       ['bul', 'eng'],
       1,
       expect.objectContaining({
-        workerPath: `${import.meta.env.BASE_URL}tesseract/7.0.0/worker.min.js`,
-        corePath: `${import.meta.env.BASE_URL}tesseract/7.0.0/`,
+        workerPath: `${TESSERACT_BASE}worker.min.js`,
+        corePath: TESSERACT_BASE,
         workerBlobURL: false,
       }),
     )
@@ -82,14 +82,34 @@ describe('readLabel', () => {
     expect(w.terminate).toHaveBeenCalledTimes(1)
   })
 
-  it('a network failure while loading the first time is offline_first_use', async () => {
-    const createWorker = vi.fn(async () => Promise.reject(new Error('Network error while fetching bul.traineddata')))
+  it('a language download that fails the way tesseract v7 reports it is offline_first_use at once, and the raw worker is stopped', async () => {
+    // v7 never settles createWorker when loading the language data fails: it only calls
+    // errorHandler (or throws without one). The Web Worker it spawned must not leak.
+    const terminated = vi.fn()
+    class FakeWorker {
+      terminate = terminated
+    }
+    vi.stubGlobal('Worker', FakeWorker)
+    const createWorker = vi.fn((_langs: string[], _oem: number, opts: { errorHandler: (e: unknown) => void }) => {
+      new Worker('worker.min.js')
+      setTimeout(() => opts.errorHandler('Network error while fetching bul.traineddata'), 10)
+      return new Promise(() => {})
+    })
+    const started = Date.now()
     expect(await readLabel(canvas(), undefined, { createWorker })).toEqual({ error: 'offline_first_use' })
+    expect(Date.now() - started).toBeLessThan(1_000)
+    expect(terminated).toHaveBeenCalled()
+    // The real Worker is put back after the synchronous createWorker call.
+    expect(globalThis.Worker).toBe(FakeWorker)
+    vi.unstubAllGlobals()
   })
 
   it('a load failure after a successful read before is failed', async () => {
     localStorage.setItem('gym:ocr-ready', '1')
-    const createWorker = vi.fn(async () => Promise.reject(new Error('Network error')))
+    const createWorker = vi.fn((_l: string[], _o: number, opts: { errorHandler: (e: unknown) => void }) => {
+      setTimeout(() => opts.errorHandler('Network error'), 0)
+      return new Promise(() => {})
+    })
     expect(await readLabel(canvas(), undefined, { createWorker })).toEqual({ error: 'failed' })
   })
 

@@ -23,7 +23,10 @@ function appVersion(): string {
 }
 
 /** The installed Tesseract.js version: its worker and cores are served from /gym-app/tesseract/<v>/. */
-const tesseractVersion: string = JSON.parse(readFileSync(new URL('./node_modules/tesseract.js/package.json', import.meta.url), 'utf8')).version
+const pkgVersion = (name: string): string =>
+  JSON.parse(readFileSync(new URL(`./node_modules/${name}/package.json`, import.meta.url), 'utf8')).version
+/** "<tesseract.js>-<tesseract.js-core>", the folder name of the self-hosted reader. */
+const tesseractVersion = `${pkgVersion('tesseract.js')}-${pkgVersion('tesseract.js-core')}`
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 // https://vite.dev/config/
@@ -43,19 +46,17 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
-        // The label reader (about 6 MB with its language data) is not precached: it downloads on
-        // first use and is then cached by the routes below, so later reads work offline.
+        // The label reader is not precached: the worker and the core download on first use and
+        // are then served by this route, so later reads work offline. A version change makes new
+        // URLs, and maxEntries drops the old files. The language data (bul, eng) is not cached
+        // here: tesseract keeps it in IndexedDB itself, which it reads before any request, so it
+        // works offline in WebKit too and isn't stored twice.
         globIgnores: ['tesseract/**'],
         runtimeCaching: [
           {
             urlPattern: new RegExp(`/gym-app/tesseract/${escapeRe(tesseractVersion)}/`),
             handler: 'CacheFirst',
-            options: { cacheName: `tesseract-${tesseractVersion}`, cacheableResponse: { statuses: [200] } },
-          },
-          {
-            urlPattern: /^https:\/\/cdn\.jsdelivr\.net\/npm\/@tesseract\.js-data\/(bul|eng)\/4\.0\.0_best_int\//,
-            handler: 'CacheFirst',
-            options: { cacheName: 'tessdata-4.0.0_best_int', cacheableResponse: { statuses: [0, 200] } },
+            options: { cacheName: 'tesseract', expiration: { maxEntries: 6 }, cacheableResponse: { statuses: [200] } },
           },
         ],
         // With injectRegister: false the plugin no longer turns these on for autoUpdate, so set

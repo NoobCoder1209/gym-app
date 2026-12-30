@@ -250,3 +250,38 @@ describe('energy without readable units', () => {
     }
   })
 })
+
+describe('review fixes', () => {
+  it('energy with its values on the next line(s)', () => {
+    expect(parse('energy-next-line.txt').values.kcal).toBe(363)
+    expect(parse('energy-two-lines.txt').values.kcal).toBe(363)
+    expect(parse('energy-two-lines.txt').values.fat).toBe(9.8)
+  })
+
+  it('a pending field skips sub-lines (saturates, sugars) and stops at salt', () => {
+    expect(parse('pending-sub-line.txt').values.fat).toBe(9.8)
+    expect(parse('pending-salt.txt').values.fibre).toBeUndefined()
+  })
+
+  it('with the per-100 column second, "4 9" is two numbers and 9 is the value', () => {
+    const r = parse('portion-first.txt')
+    expect(r.values.fat).toBe(9)
+    expect(r.check.has('fat')).toBe(false)
+  })
+
+  it('a column beyond the numbers on a line is unsure', () => {
+    const r = parseLabel(fromText('на порция 30 g на 100 g\nМазнини 4 g'))
+    expect(r.values.fat).toBe(4)
+    expect(r.check.has('fat')).toBe(true)
+  })
+
+  it('no ratio guess when the line says kcal: "Енергия (kcal) 480 120" is 480', () => {
+    expect(parse('energy-kcal-hint.txt').values.kcal).toBe(480)
+  })
+
+  it('reference-intake words only cut a line that has a value or a header', () => {
+    expect(parse('ri-header.txt').per).toBe('ml')
+    expect(parse('ri-header.txt').values.kcal).toBe(43)
+    expect(parse('ri-inline.txt').values).toEqual({ fat: 9.8, kcal: 363 })
+  })
+})

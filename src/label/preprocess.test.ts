@@ -121,4 +121,12 @@ describe('preprocess', () => {
     HTMLImageElement.prototype.decode = vi.fn(async () => Promise.reject(new DOMException('bad', 'EncodingError')))
     await expect(preprocess(file())).rejects.toThrow()
   })
+
+  it('gives the bitmap back when the canvas cannot be used', async () => {
+    const { bitmap } = stubBitmap(4000, 3000)
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null)
+    await expect(preprocess(file())).rejects.toThrow()
+    expect(bitmap.close).toHaveBeenCalled()
+  })
 })
+

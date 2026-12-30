@@ -50,8 +50,13 @@ const OT = '[оoОO][тtТT]'
 const OF_WHICH = new RegExp(`(${OT} които|${OT} тях|в т\\.\\s?ч\\.|of which)`, 'iu')
 const OF_WHICH_START = new RegExp(`^\\s*[-–]?\\s*(${OT} които|${OT} тях|в т\\.\\s?ч\\.|of which)`, 'iu')
 const SUB_LINE = /^\s*[-–]\s*(наситени|захари|saturates|sugars)/iu
+/** A sub-line anywhere: never the value of a pending field. */
+const SUB_WORDS = /(наситени|захари|saturates|sugars)/iu
+/** Salt or sodium: a pending field above it had no value. */
+const SALT = /(сол|salt|натрий|sodium)/iu
+const KCAL_HINT = /(kcal|ккал)/iu
 const REFERENCE = /((?<![a-zа-я])ri(?![a-zа-я])|reference|референт|(?<![a-zа-я])рд(?![a-zа-я])|прием)/iu
-const HEADER_100 = /(?:^|[^\d])100\s*(g|г|ml|мл)(?![a-zа-я])/iu
+const HEADER_100 = /(?:^|[^\d])100\s*(g|г|ml|мл|9)(?![a-zа-я])/iu
 const PORTION = /(порция|portion|serving)/iu
 const TRACES = /(следи|traces)/iu
 const ENERGY_UNIT = '(?:kj|кдж|kcal|ккал)'
@@ -91,11 +96,8 @@ export function energyUnit(token: string): 'kj' | 'kcal' | null {
   return null
 }
 
-const NUMERIC = /^<?\d+(?:[.,]\d+)?$/
-
 /**
- * Cleans one line's tokens before parsing: energy units are made canonical ("К.)" → "kJ"), and a
- * lone "9" right after a number is the unit "g" misread ("58 9" → "58 g"), never a number.
+ * Cleans one line's tokens before parsing: energy units are made canonical ("К.)" → "kJ").
  */
 function normaliseTokens(texts: string[]): string[] {
   const out: string[] = []
@@ -109,7 +111,6 @@ function normaliseTokens(texts: string[]): string[] {
       const glued = m ? energyUnit(m[2]) : null
       if (m && glued) t = m[1] + (glued === 'kj' ? 'kJ' : 'kcal')
     }
-    if (t === '9' && out.length > 0 && NUMERIC.test(out[out.length - 1])) t = 'g'
     out.push(t)
   }
   return out
@@ -157,8 +158,13 @@ function confidenceAt(line: Line, start: number, end: number): number {
   return hit.length ? Math.min(...hit.map((t) => t.confidence)) : 100
 }
 
-function numbers(line: Line, from: number, to: number): Num[] {
-  const out: Num[] = []
+/**
+ * The numbers in part of a line, with their units. A lone "9" right after a unitless number is
+ * the unit "g" misread ("58 9" → 58 g), unless `twoColumns` says the line holds two values and
+ * there is no unit anywhere on it ("4 9" with a portion column: 4 and 9).
+ */
+function numbers(line: Line, from: number, to: number, twoColumns = false): Num[] {
+  const raw: (Num & { text: string; start: number; end: number })[] = []
   const part = line.text.slice(from, to)
   NUMBER.lastIndex = 0
   for (let m = NUMBER.exec(part); m; m = NUMBER.exec(part)) {
@@ -167,7 +173,20 @@ function numbers(line: Line, from: number, to: number): Num[] {
     const value = toNumber(m[2])
     if (!Number.isFinite(value)) continue
     const start = from + m.index
-    out.push({ value, unit, less: Boolean(m[1]), confidence: confidenceAt(line, start, start + m[0].length) })
+    const end = start + m[0].length
+    raw.push({ value, unit, less: Boolean(m[1]), confidence: confidenceAt(line, start, end), text: m[2], start, end })
+  }
+  const glue = !(twoColumns && !raw.some((n) => n.unit))
+  const out: Num[] = []
+  for (const n of raw) {
+    const prev = out[out.length - 1] as (typeof raw)[number] | undefined
+    const between = prev ? line.text.slice(prev.end, n.start) : ''
+    if (glue && prev && !prev.unit && n.text === '9' && !n.unit && /^\s*$/.test(between)) {
+      prev.unit = 'g'
+      prev.end = n.end
+      continue
+    }
+    out.push(n)
   }
   return out
 }
@@ -185,7 +204,8 @@ export function parseLabel(ocr: OcrText): ParsedLabel {
   let per: 'g' | 'ml' = 'g'
   try {
     let column: number | null = null
-    let pending: { field: Field; left: number } | null = null
+    /** A label word whose value is on the next line(s). For energy, a kJ seen while waiting for kcal. */
+    let pending: { field: Field; left: number; kj?: Num } | null = null
 
     const set = (field: Field, value: number, unsure: boolean) => {
       if (values[field] !== undefined) return // the first match wins
@@ -196,15 +216,69 @@ export function parseLabel(ocr: OcrText): ParsedLabel {
     /** The per-100 value from a list of numbers in column order. */
     const pick = (list: Num[]): { n: Num; unsure: boolean } | null => {
       if (list.length === 0) return null
+      if (column !== null) {
+        // The per-100 column, if this line has that many values; otherwise unsure.
+        return list.length > column ? { n: list[column], unsure: false } : { n: list[0], unsure: true }
+      }
       if (list.length === 1) return { n: list[0], unsure: false }
-      if (column !== null && list[column]) return { n: list[column], unsure: false }
       return { n: list[0], unsure: true } // two columns, no header: take the first, check it
+    }
+
+    type Found = { value: number; unsure: boolean } | null
+
+    /** kcal from part of an energy line: by unit, then (no units) by the kJ/kcal ratio. */
+    const energy = (line: Line, from: number, end: number): Found | { kjOnly: Num } => {
+      const segment = line.text.slice(from, end)
+      const kjFirst = PAIRED_KJ_FIRST.exec(segment)
+      const paired = kjFirst ?? PAIRED_KCAL_FIRST.exec(segment)
+      if (paired) {
+        const kcal = kjFirst ? toNumber(paired[4]) : toNumber(paired[3])
+        return { value: kcal, unsure: confidenceAt(line, from, end) < MIN_CONFIDENCE }
+      }
+      const list = numbers(line, from, end, column !== null)
+      const kcals = list.filter((n) => isKcal(n.unit))
+      const kjs = list.filter((n) => isKj(n.unit))
+      const plain = list.filter((n) => !n.unit)
+      const chosen = pick(kcals)
+      if (chosen) return { value: chosen.n.value, unsure: chosen.unsure || chosen.n.confidence < MIN_CONFIDENCE }
+      // "Енергия (kcal) 480 120": the plain numbers are kcal, in columns.
+      if (KCAL_HINT.test(segment) && plain.length > 0) {
+        const p = pick(plain)!
+        return { value: p.n.value, unsure: p.unsure || p.n.confidence < MIN_CONFIDENCE }
+      }
+      // Units missing or unreadable: two values about 4.184 apart are kJ and kcal, the smaller kcal.
+      if (column === null) {
+        const pair = [...kjs, ...plain].slice(0, 2).map((n) => n.value)
+        if (pair.length === 2) {
+          const [small, big] = [Math.min(...pair), Math.max(...pair)]
+          if (small > 0 && big / small >= 3.9 && big / small <= 4.5) return { value: small, unsure: true }
+        }
+      }
+      if (pick(kjs)) return { kjOnly: pick(kjs)!.n }
+      if (pick(plain)) {
+        // One bare number: kcal when it's a plausible kcal value, otherwise kJ.
+        const v = pick(plain)!.n.value
+        return { value: v < 1000 ? v : round1(v / KJ_PER_KCAL), unsure: true }
+      }
+      return null
+    }
+
+    /** A macro value from part of a line (kJ and kcal numbers are not macros). */
+    const macro = (line: Line, from: number, end: number): Found => {
+      const list = numbers(line, from, end, column !== null).filter((n) => !isKj(n.unit) && !isKcal(n.unit))
+      const chosen = pick(list)
+      return chosen ? { value: chosen.n.value, unsure: chosen.unsure || chosen.n.less || chosen.n.confidence < MIN_CONFIDENCE } : null
+    }
+
+    const fromKj = (kj: Num) => round1(kj.value / KJ_PER_KCAL)
+    const dropPending = () => {
+      if (pending?.kj) set('kcal', fromKj(pending.kj), true)
+      pending = null
     }
 
     for (const line of lines(ocr)) {
       let text = line.text
       const lower = text.toLowerCase()
-      if (REFERENCE.test(lower)) continue
       if (SUB_LINE.test(lower) || OF_WHICH_START.test(lower)) continue
 
       // A header: "на 100 g", "per 100 ml", maybe with a portion column too.
@@ -220,60 +294,55 @@ export function parseLabel(ocr: OcrText): ParsedLabel {
         offset = text.length - rest.length
       }
 
-      // Cut at "of which": "Мазнини 9,8 g, от които наситени 1,2 g" is about fat only.
-      const cut = OF_WHICH.exec(text)
-      const end = cut ? cut.index : text.length
-
       const head = text.slice(offset).toLowerCase().replace(/^\s*[-–•]\s*/, '')
       const lead = text.slice(offset).length - head.length + offset
       const kw = KEYWORDS.find(([k]) => head.startsWith(k))
+
+      // Reference intake: a line that starts with it is skipped; elsewhere it cuts the line.
+      const ref = REFERENCE.exec(lower)
+      if (ref && (ref.index <= lead || (!kw && !header && !pending))) continue
+      // Cut at "of which": "Мазнини 9,8 g, от които наситени 1,2 g" is about fat only.
+      const cut = OF_WHICH.exec(text)
+      const end = Math.min(cut ? cut.index : text.length, ref ? ref.index : text.length)
+
       if (!kw) {
-        if (pending) {
-          const n = numbers(line, lead, end).find((x) => x.unit !== '%')
-          if (n) {
-            set(pending.field, n.less ? n.value : n.value, true)
-            pending = null
-          } else if (--pending.left <= 0) pending = null
+        if (!pending) continue
+        if (SALT.test(lower)) {
+          dropPending()
+          continue
         }
+        if (!SUB_WORDS.test(lower)) {
+          const p: { field: Field; left: number; kj?: Num } = pending
+          if (p.field === 'kcal') {
+            const e = energy(line, lead, end)
+            if (e && 'kjOnly' in e) p.kj = e.kjOnly // keep waiting for a kcal on the next line
+            else if (e) {
+              set('kcal', e.value, true)
+              pending = null
+              continue
+            }
+          } else {
+            const m = macro(line, lead, end)
+            if (m) {
+              set(p.field, m.value, true)
+              pending = null
+              continue
+            }
+          }
+        }
+        if (--pending.left <= 0) dropPending()
         continue
       }
-      pending = null
+      dropPending()
       const [, field] = kw
       const from = lead + kw[0].length
       text = text.slice(0, end)
 
       if (field === 'kcal') {
-        const segment = text.slice(from)
-        const paired = PAIRED_KJ_FIRST.exec(segment) ?? PAIRED_KCAL_FIRST.exec(segment)
-        if (paired) {
-          const kcal = PAIRED_KJ_FIRST.exec(segment) ? toNumber(paired[4]) : toNumber(paired[3])
-          set('kcal', kcal, confidenceAt(line, from, end) < MIN_CONFIDENCE)
-          continue
-        }
-        const list = numbers(line, from, end)
-        const kcals = list.filter((n) => isKcal(n.unit))
-        const kjs = list.filter((n) => isKj(n.unit))
-        const plain = list.filter((n) => !n.unit)
-        const chosen = pick(kcals)
-        if (chosen) {
-          set('kcal', chosen.n.value, chosen.unsure || chosen.n.confidence < MIN_CONFIDENCE)
-          continue
-        }
-        // Units missing or unreadable: two values about 4.184 apart are kJ and kcal, the smaller kcal.
-        const pair = [...kjs, ...plain].slice(0, 2).map((n) => n.value)
-        if (pair.length === 2) {
-          const [small, big] = [Math.min(...pair), Math.max(...pair)]
-          if (small > 0 && big / small >= 3.9 && big / small <= 4.5) {
-            set('kcal', small, true)
-            continue
-          }
-        }
-        if (pick(kjs)) set('kcal', round1(pick(kjs)!.n.value / KJ_PER_KCAL), true)
-        else if (pick(plain)) {
-          // One bare number: kcal when it's a plausible kcal value, otherwise kJ.
-          const v = pick(plain)!.n.value
-          set('kcal', v < 1000 ? v : round1(v / KJ_PER_KCAL), true)
-        } else pending = { field, left: 2 }
+        const e = energy(line, from, end)
+        if (e && 'kjOnly' in e) set('kcal', fromKj(e.kjOnly), true)
+        else if (e) set('kcal', e.value, e.unsure)
+        else pending = { field, left: 2 }
         continue
       }
 
@@ -282,14 +351,11 @@ export function parseLabel(ocr: OcrText): ParsedLabel {
         set(field, 0, true)
         continue
       }
-      const list = numbers(line, from, end).filter((n) => !isKj(n.unit) && !isKcal(n.unit))
-      const chosen = pick(list)
-      if (!chosen) {
-        pending = { field, left: 2 }
-        continue
-      }
-      set(field, chosen.n.value, chosen.unsure || chosen.n.less || chosen.n.confidence < MIN_CONFIDENCE)
+      const m = macro(line, from, end)
+      if (m) set(field, m.value, m.unsure)
+      else pending = { field, left: 2 }
     }
+    dropPending()
 
     // kcal far from what the macros add up to: something was misread; check all involved.
     const { kcal, protein, carbs, fat, fibre } = values
