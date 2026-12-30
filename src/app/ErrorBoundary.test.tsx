@@ -34,4 +34,29 @@ describe('ErrorBoundary', () => {
     )
     expect(screen.getByText('Fine')).toBeInTheDocument()
   })
+
+  it('reloads once when a lazy chunk from an old version fails to load', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    sessionStorage.clear()
+    const reload = vi.fn()
+    function Stale(): never {
+      throw new TypeError('Importing a module script failed.')
+    }
+    const first = render(
+      <ErrorBoundary onReload={reload}>
+        <Stale />
+      </ErrorBoundary>,
+    )
+    expect(reload).toHaveBeenCalledTimes(1)
+    first.unmount()
+    render(
+      <ErrorBoundary onReload={reload}>
+        <Stale />
+      </ErrorBoundary>,
+    )
+    expect(reload).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('heading', { name: 'Something went wrong' })).toBeInTheDocument()
+    sessionStorage.clear()
+  })
 })
+

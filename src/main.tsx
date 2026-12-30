@@ -4,11 +4,13 @@ import { HashRouter } from 'react-router'
 import { App } from './app/App'
 import { ErrorBoundary } from './app/ErrorBoundary'
 import { startUpdates } from './app/pwa'
+import { installStaleChunkReload } from './app/staleChunk'
 import { requestPersistentStorage } from './app/storage'
 import './app/theme.css'
 
 void requestPersistentStorage()
 startUpdates()
+installStaleChunkReload()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

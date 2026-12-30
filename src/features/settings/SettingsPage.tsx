@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { localDate } from '../../core/date'
 import { formatInt } from '../../core/format'
-import { checkForUpdate, type UpdateCheck } from '../../app/updates'
+import { checkForUpdate, requestImmediateApply, type UpdateCheck } from '../../app/updates'
 import { APP_VERSION, BUILD_TIME, describeBuild } from '../../app/version'
 import { BackupError, exportAll, readBackup, restoreBackup, type Backup } from '../../db/backup'
 import { ChevronRight } from '../shared/icons'
@@ -40,7 +40,7 @@ const UPDATE_TEXT: Record<UpdateCheck, string> = {
   current: "You're on the latest version.",
   updating: 'A new version is downloading. The app restarts by itself when it is ready.',
   offline: 'No connection. Try again when you are online.',
-  unsupported: 'Updates are checked when the app is installed on the home screen.',
+  unsupported: "Updates aren't available here.",
 }
 
 const rowClass = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-divider py-2.5 text-left'
@@ -54,6 +54,8 @@ export function SettingsPage() {
 
   async function onCheckUpdate() {
     setUpdate('checking')
+    // The owner asked, so a found update restarts the app at once instead of waiting.
+    requestImmediateApply()
     setUpdate(await checkForUpdate())
   }
 

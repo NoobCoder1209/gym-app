@@ -27,3 +27,11 @@ describe('checkForUpdate', () => {
     expect(await checkForUpdate()).toBe('offline')
   })
 })
+
+describe('checkForUpdate with a waiting worker', () => {
+  it('reports updating when a new version is waiting and nothing is installing', async () => {
+    const reg = { update: vi.fn(async () => {}), installing: null, waiting: {} } as unknown as ServiceWorkerRegistration
+    setRegistration(reg)
+    expect(await checkForUpdate()).toBe('updating')
+  })
+})
