@@ -1,6 +1,7 @@
 import { localDate } from '../core/date'
 import type { DayLog, LogEntry } from '../core/types'
 import { db } from './db'
+import { stamp } from './stamp'
 
 const HISTORY_DAYS = 60
 
@@ -18,16 +19,30 @@ export const dayLogsRepo = {
     return db.dayLogs.get(date)
   },
 
+  /** Saves an edit made by the owner. */
   async put(log: DayLog): Promise<void> {
-    await db.dayLogs.put({ ...log, updatedAt: Date.now() })
+    await db.transaction('rw', db.dayLogs, async () => {
+      await db.dayLogs.put({ ...log, updatedAt: stamp(await db.dayLogs.get(log.date)) })
+    })
   },
 
-  /** Returns the day's log, creating it with `create` in the same transaction if it does not exist yet. */
+  /**
+   * Saves a day the owner hasn't touched (the app built it from the defaults) with `updatedAt: 0`,
+   * so on a new phone the server's copy of the same day wins over it.
+   */
+  async putUntouched(log: DayLog): Promise<void> {
+    await db.dayLogs.put({ ...log, updatedAt: 0 })
+  },
+
+  /**
+   * Returns the day's log, creating it with `create` in the same transaction if it does not exist
+   * yet. A created day is untouched (`updatedAt: 0`) until the owner changes it.
+   */
   async getOrCreate(date: string, create: () => Promise<DayLog>): Promise<DayLog> {
     return db.transaction('rw', [db.dayLogs, db.dayTypes, db.meals, db.foods], async () => {
       const existing = await db.dayLogs.get(date)
       if (existing) return existing
-      const log = { ...(await create()), date, updatedAt: Date.now() }
+      const log = { ...(await create()), date, updatedAt: 0 }
       await db.dayLogs.put(log)
       return log
     })

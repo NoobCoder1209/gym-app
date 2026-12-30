@@ -230,3 +230,40 @@ describe('dayLogsRepo recent history', () => {
     expect(Object.fromEntries(dates)).toEqual({ rice: '2026-12-28', oats: '2026-12-29' })
   })
 })
+
+describe('sync-friendly timestamps', () => {
+  it('seeded day types are untouched (updatedAt 0) until edited', async () => {
+    expect((await dayTypesRepo.get('training')).updatedAt).toBe(0)
+    expect((await dayTypesRepo.get('rest')).updatedAt).toBe(0)
+  })
+
+  it('a day log created by getOrCreate is untouched (updatedAt 0)', async () => {
+    const log = await dayLogsRepo.getOrCreate('2026-12-30', async () => ({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 123 }))
+    expect(log.updatedAt).toBe(0)
+    expect((await dayLogsRepo.get('2026-12-30'))?.updatedAt).toBe(0)
+  })
+
+  it('an edit always beats the version it was based on, even if that came from a clock ahead', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(1_000)
+    const ahead = 50_000
+    const food = await foodsRepo.put({ ...rice, id: 'f1' })
+    await db.foods.update('f1', { updatedAt: ahead })
+    expect((await foodsRepo.put({ ...food, name: 'Edited' })).updatedAt).toBe(ahead + 1)
+    await foodsRepo.remove('f1')
+    expect((await foodsRepo.get('f1'))?.updatedAt).toBe(ahead + 2)
+
+    const meal = await mealsRepo.put({ id: 'm1', name: 'Bowl', items: [] })
+    await db.meals.update('m1', { updatedAt: ahead })
+    expect((await mealsRepo.put({ ...meal, name: 'Bowl 2' })).updatedAt).toBe(ahead + 1)
+
+    const rest = await dayTypesRepo.get('rest')
+    await db.dayTypes.put({ ...rest, updatedAt: ahead })
+    await dayTypesRepo.put(rest)
+    expect((await dayTypesRepo.get('rest')).updatedAt).toBe(ahead + 1)
+
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'rest', entries: [], updatedAt: ahead })
+    await dayLogsRepo.put({ date: '2026-12-30', dayType: 'rest', entries: [], updatedAt: 0 })
+    expect((await dayLogsRepo.get('2026-12-30'))?.updatedAt).toBe(ahead + 1)
+  })
+})

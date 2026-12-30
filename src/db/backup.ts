@@ -82,6 +82,18 @@ function checkDayLog(l: unknown) {
   }
 }
 
+const CHECKS = { food: checkFood, meal: checkMeal, dayType: checkDayType, dayLog: checkDayLog } as const
+
+/** Whether a record from another source (sync) passes the same checks as a backup record. */
+export function isValidRecord(kind: keyof typeof CHECKS, data: unknown): boolean {
+  try {
+    CHECKS[kind](data)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /**
  * Parses and checks a backup file without changing anything. Every record is checked deeply, so a
  * bad file is rejected as a whole instead of being restored and breaking the app later.
