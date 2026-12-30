@@ -119,13 +119,23 @@ describe('useDragSwap', () => {
     expect(onSwap).not.toHaveBeenCalled()
   })
 
-  it('blocks page scrolling only while dragging (non-passive touchmove)', () => {
+  it('registers one non-passive touchmove listener up front, and only blocks scrolling while dragging', () => {
+    // iOS ignores preventDefault from a touchmove listener added in the middle of a gesture.
+    const add = vi.spyOn(document, 'addEventListener')
     const { chip } = setup()
+    const registered = add.mock.calls.filter(([type]) => type === 'touchmove')
+    expect(registered).toHaveLength(1)
+    expect(registered[0][2]).toEqual({ passive: false })
+
     const before = new Event('touchmove', { cancelable: true })
     document.dispatchEvent(before)
     expect(before.defaultPrevented).toBe(false)
     press(chip(0), y(0))
-    act(() => vi.advanceTimersByTime(400))
+    act(() => vi.advanceTimersByTime(100))
+    const pressing = new Event('touchmove', { cancelable: true })
+    document.dispatchEvent(pressing)
+    expect(pressing.defaultPrevented).toBe(false)
+    act(() => vi.advanceTimersByTime(300))
     const during = new Event('touchmove', { cancelable: true })
     document.dispatchEvent(during)
     expect(during.defaultPrevented).toBe(true)
@@ -133,6 +143,16 @@ describe('useDragSwap', () => {
     const after = new Event('touchmove', { cancelable: true })
     document.dispatchEvent(after)
     expect(after.defaultPrevented).toBe(false)
+    // Activation adds nothing new.
+    expect(add.mock.calls.filter(([type]) => type === 'touchmove')).toHaveLength(1)
+  })
+
+  it('removes the touchmove listener on unmount', () => {
+    const remove = vi.spyOn(document, 'removeEventListener')
+    const onSwap = vi.fn()
+    const { unmount } = render(<List onSwap={onSwap} onTap={vi.fn()} />)
+    unmount()
+    expect(remove.mock.calls.some(([type]) => type === 'touchmove')).toBe(true)
   })
 
   it('a plain tap still clicks', () => {

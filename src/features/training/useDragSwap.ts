@@ -24,7 +24,8 @@ type View = { dragging: number | null; over: number | null }
  * Press and hold a row's handle, drag it up or down onto another row, release to swap the two.
  * - Before the hold completes the page scrolls normally (rows keep `touch-action: pan-y`); moving
  *   more than 8 px cancels the press.
- * - While dragging, a non-passive `touchmove` listener stops iOS from scrolling the page.
+ * - While dragging, a non-passive `touchmove` listener (registered once, up front) stops iOS from
+ *   scrolling the page.
  * - Releasing on the starting row, outside the list, Escape or a `pointercancel` cancels.
  * - The click that follows a drop is swallowed, so it doesn't also open the row.
  */
@@ -34,7 +35,7 @@ export function useDragSwap(count: number, onSwap: (from: number, to: number) =>
   // functions it removes.
   const [c] = useState(() => controller(setView))
   useEffect(() => c.update(count, onSwap))
-  useEffect(() => () => c.end(), [c])
+  useEffect(() => c.mount(), [c])
 
   function bind(index: number) {
     return {
@@ -85,7 +86,6 @@ function controller(setView: (v: View) => void) {
     window.removeEventListener('pointerup', onUp, true)
     window.removeEventListener('pointercancel', onCancel, true)
     window.removeEventListener('keydown', onKey, true)
-    document.removeEventListener('touchmove', blockScroll)
     setView({ dragging: null, over: null })
   }
 
@@ -108,8 +108,6 @@ function controller(setView: (v: View) => void) {
     } catch {
       // Some browsers refuse capture for this pointer; the window listeners still follow it.
     }
-    // Non-passive and added by hand: React's onTouchMove is passive, so it couldn't stop the scroll.
-    document.addEventListener('touchmove', blockScroll, { passive: false })
     navigator.vibrate?.(10)
     setView({ dragging: p.index, over: p.index })
   }
@@ -152,6 +150,18 @@ function controller(setView: (v: View) => void) {
 
   return {
     end,
+    /**
+     * Registers the scroll blocker once, up front: iOS ignores preventDefault from a touchmove
+     * listener added in the middle of a gesture. It's non-passive and added by hand (React's
+     * onTouchMove is passive), and only acts while a drag is active. Returns the cleanup.
+     */
+    mount() {
+      document.addEventListener('touchmove', blockScroll, { passive: false })
+      return () => {
+        end()
+        document.removeEventListener('touchmove', blockScroll)
+      }
+    },
     update(count: number, onSwap: (from: number, to: number) => void) {
       latest.current = { count, onSwap }
     },
