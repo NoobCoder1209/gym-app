@@ -98,6 +98,23 @@ describe('backup validation', () => {
     await expect(readBackup(file(valid()))).resolves.toMatchObject({ version: 1 })
   })
 
+  it('accepts a day with valid targets, and one with none', async () => {
+    const b = valid()
+    ;(b.dayLogs[0] as Record<string, unknown>).targets = { ...per100 }
+    const read = await readBackup(file(b))
+    expect(read.dayLogs[0].targets).toEqual(per100)
+    await expect(readBackup(file(valid()))).resolves.toBeTruthy()
+  })
+
+  it('round-trips a day\'s targets', async () => {
+    const b = valid()
+    ;(b.dayLogs[0] as Record<string, unknown>).targets = { ...per100, kcal: 2450 }
+    await importAll(file(b))
+    const blob = await exportAll()
+    const json = JSON.parse(await blob.text())
+    expect(json.dayLogs[0].targets).toEqual({ ...per100, kcal: 2450 })
+  })
+
   it.each<[string, (b: B) => void]>([
     ['a negative nutrient', (b) => (b.foods[0].per100.fat = -1)],
     ['a nutrient that is not a number', (b) => ((b.foods[0].per100 as Record<string, unknown>).kcal = '100')],
@@ -120,6 +137,8 @@ describe('backup validation', () => {
     ['kcalManual that is not true', (b) => ((b.dayTypes[0] as Record<string, unknown>).kcalManual = 'yes')],
     ['entered that is not true', (b) => ((b.meals[0] as Record<string, unknown>).entered = false)],
     ['a mealId that is not text', (b) => ((b.foods[0] as Record<string, unknown>).mealId = 5)],
+    ['negative day targets', (b) => ((b.dayLogs[0] as Record<string, unknown>).targets = { ...per100, kcal: -1 })],
+    ['incomplete day targets', (b) => ((b.dayLogs[0] as Record<string, unknown>).targets = { kcal: 2000 })],
   ])('rejects %s and changes nothing', async (_label, mutate) => {
     await seed()
     const before = await snapshot()

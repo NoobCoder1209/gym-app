@@ -24,6 +24,15 @@ export const dayLogsRepo = {
     return db.dayLogs.get(date)
   },
 
+  /** The days from `from` to `to` (both included), oldest first, without deleted ones. One indexed query. */
+  range(from: string, to: string): Promise<DayLog[]> {
+    return db.dayLogs
+      .where('date')
+      .between(from, to, true, true)
+      .filter((l) => l.deletedAt === undefined)
+      .toArray()
+  },
+
   /** Saves an edit made by the owner. */
   async put(log: DayLog): Promise<void> {
     await db.transaction('rw', db.dayLogs, async () => {

@@ -340,3 +340,20 @@ describe('the gym checklist', () => {
     expect(next.session?.exercises.map((e) => e.id)).toEqual(['a'])
   })
 })
+
+describe('targets snapshot', () => {
+  it('buildDayLog copies the day type\'s targets into the day', () => {
+    const log = buildDayLog('2026-12-30', training, meals, foods)
+    expect(log.targets).toEqual(training.targets)
+    expect(log.targets).not.toBe(training.targets)
+  })
+
+  it('switchDayType and setTodaySession take the new day type\'s targets', () => {
+    const log = buildDayLog('2026-12-30', training, meals, foods)
+    expect(switchDayType(log, rest, false, meals, foods).targets).toEqual(rest.targets)
+    expect(switchDayType(log, rest, true, meals, foods).targets).toEqual(rest.targets)
+    const back: TrainingSession = { id: 's', name: 'Back', exercises: [], updatedAt: 0 }
+    expect(setTodaySession(switchDayType(log, rest, false, meals, foods), back, training, meals, foods, true).targets).toEqual(training.targets)
+    expect(setTodaySession(log, null, rest, meals, foods, true).targets).toEqual(rest.targets)
+  })
+})

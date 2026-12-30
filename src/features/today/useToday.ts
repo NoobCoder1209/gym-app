@@ -68,7 +68,14 @@ async function loadDay(date: string): Promise<{ log: DayLog; dayType: DayType }>
       }
     }
   }
-  return { log, dayType: await dayTypesRepo.get(log.dayType) }
+  const dayType = await dayTypesRepo.get(log.dayType)
+  // An untouched day follows its day type's targets (edited since, maybe on another device).
+  if (!log.touched && JSON.stringify(log.targets) !== JSON.stringify(dayType.targets)) {
+    const next = { ...log, targets: { ...dayType.targets } }
+    if (await dayLogsRepo.putUntouched(next, log)) log = (await dayLogsRepo.get(date)) ?? next
+    else log = (await dayLogsRepo.get(date)) ?? log
+  }
+  return { log, dayType }
 }
 
 /** Milliseconds until just after the next local midnight. */
@@ -157,7 +164,8 @@ export function useToday() {
       const unchanged =
         stored.dayType === mem.dayType &&
         JSON.stringify(stored.entries) === JSON.stringify(mem.entries) &&
-        JSON.stringify(stored.session) === JSON.stringify(mem.session)
+        JSON.stringify(stored.session) === JSON.stringify(mem.session) &&
+        JSON.stringify(stored.targets) === JSON.stringify(mem.targets)
       const base = unchanged ? optimistic : fn(stored)
       const next: DayLog = { ...base, touched: true, updatedAt: stamp(stored) }
       await db.dayLogs.put(next)

@@ -1,3 +1,4 @@
+import { localDate } from '../core/date'
 import { DEFAULT_TARGETS } from '../core/defaults'
 import type { DayType, DayTypeId } from '../core/types'
 import { db } from './db'
@@ -20,9 +21,19 @@ export const dayTypesRepo = {
     })
   },
 
+  /**
+   * Saves an edit. Today's log follows its day type's targets until the day is over, so it takes
+   * the new ones in the same transaction: a touched day as a real edit (new stamp, so it syncs),
+   * an untouched one keeping its stamp (0 stays 0), so a server copy of the day still wins.
+   */
   async put(d: DayType): Promise<void> {
-    await db.transaction('rw', db.dayTypes, async () => {
+    await db.transaction('rw', [db.dayTypes, db.dayLogs], async () => {
       await db.dayTypes.put({ ...d, updatedAt: stamp(await db.dayTypes.get(d.id)) })
+      const today = await db.dayLogs.get(localDate())
+      if (!today || today.dayType !== d.id || today.deletedAt !== undefined) return
+      if (JSON.stringify(today.targets) === JSON.stringify(d.targets)) return
+      const updatedAt = today.touched ? stamp(today) : today.updatedAt
+      await db.dayLogs.put({ ...today, targets: { ...d.targets }, updatedAt })
     })
   },
 }

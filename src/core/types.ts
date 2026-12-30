@@ -77,6 +77,12 @@ export type DayLog = {
   deletedAt?: number
   /** Today's training session, copied in when the day was built. Absent on rest days. */
   session?: LoggedSession
+  /**
+   * The day type's targets, copied in when the day was built or switched, and kept in step with
+   * the day type until the day is over. History colours past days by it, so later target changes
+   * don't recolour them. Absent on days logged before Plan 5.
+   */
+  targets?: Nutrients
 }
 
 export type Exercise = { id: string; name: string; sets: number; reps: number }

@@ -317,3 +317,81 @@ describe('putUntouched with overlapping loads', () => {
     expect((await dayLogsRepo.get('2026-12-30'))?.entries.map((e) => e.name)).toEqual(['From load 1'])
   })
 })
+
+describe('dayLogsRepo.range', () => {
+  const day = (date: string, extra = {}) => db.dayLogs.put({ date, dayType: 'training', entries: [], updatedAt: 1, ...extra })
+
+  it('includes the first and the last day, and nothing from the months around it', async () => {
+    for (const d of ['2026-11-30', '2026-12-01', '2026-12-15', '2026-12-31', '2027-01-01']) await day(d)
+    expect((await dayLogsRepo.range('2026-12-01', '2026-12-31')).map((l) => l.date)).toEqual(['2026-12-01', '2026-12-15', '2026-12-31'])
+  })
+
+  it('leaves out deleted days', async () => {
+    await day('2026-12-02')
+    await day('2026-12-03', { deletedAt: 5 })
+    expect((await dayLogsRepo.range('2026-12-01', '2026-12-31')).map((l) => l.date)).toEqual(['2026-12-02'])
+  })
+
+  it('works across December to January', async () => {
+    for (const d of ['2026-12-31', '2027-01-01', '2027-01-02']) await day(d)
+    expect((await dayLogsRepo.range('2026-12-31', '2027-01-01')).map((l) => l.date)).toEqual(['2026-12-31', '2027-01-01'])
+  })
+
+  it('uses one indexed range query, not a table scan', async () => {
+    const where = vi.spyOn(db.dayLogs, 'where')
+    const toArray = vi.spyOn(db.dayLogs, 'toArray')
+    await dayLogsRepo.range('2026-12-01', '2026-12-31')
+    expect(where).toHaveBeenCalledWith('date')
+    expect(toArray).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+})
+
+describe('dayTypesRepo.put keeps today\'s targets snapshot in step', () => {
+  const at = () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 30, 10, 0))
+  }
+  const targets = (kcal: number) => ({ kcal, protein: 1, carbs: 1, fat: 1, fibre: 1 })
+
+  it('editing training targets updates today\'s snapshot but not yesterday\'s', async () => {
+    at()
+    await db.dayLogs.put({ date: '2026-12-29', dayType: 'training', entries: [], updatedAt: 5, touched: true, targets: targets(2000) })
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 5, touched: true, targets: targets(2000) })
+    const training = await dayTypesRepo.get('training')
+    await dayTypesRepo.put({ ...training, targets: targets(2600) })
+    expect((await dayLogsRepo.get('2026-12-29'))?.targets?.kcal).toBe(2000)
+    const today = await dayLogsRepo.get('2026-12-30')
+    expect(today?.targets?.kcal).toBe(2600)
+    // A touched day is a real edit: it gets a new stamp, so the change syncs.
+    expect(today?.updatedAt).toBeGreaterThan(5)
+  })
+
+  it('an untouched today keeps its stamp (0 stays 0) and stays untouched', async () => {
+    at()
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0, targets: targets(2000) })
+    await dayTypesRepo.put({ ...(await dayTypesRepo.get('training')), targets: targets(2600) })
+    const today = await dayLogsRepo.get('2026-12-30')
+    expect(today).toMatchObject({ updatedAt: 0, targets: targets(2600) })
+    expect(today?.touched).toBeUndefined()
+  })
+
+  it('leaves today alone when it is the other day type, or deleted', async () => {
+    at()
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'rest', entries: [], updatedAt: 5, targets: targets(2000) })
+    await dayTypesRepo.put({ ...(await dayTypesRepo.get('training')), targets: targets(2600) })
+    expect((await dayLogsRepo.get('2026-12-30'))?.targets?.kcal).toBe(2000)
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 5, deletedAt: 5, targets: targets(2000) })
+    await dayTypesRepo.put({ ...(await dayTypesRepo.get('training')), targets: targets(2700) })
+    expect(await dayLogsRepo.get('2026-12-30')).toMatchObject({ updatedAt: 5, targets: targets(2000) })
+  })
+})
+
+describe('putUntouched with a targets snapshot', () => {
+  it('still matches its base copy when both carry targets', async () => {
+    const t = { kcal: 2450, protein: 160, carbs: 280, fat: 70, fibre: 30 }
+    const read = await dayLogsRepo.getOrCreate('2026-12-30', async () => ({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0, targets: { ...t } }))
+    expect(await dayLogsRepo.putUntouched({ ...read, targets: { ...t, kcal: 2500 } }, read)).toBe(true)
+    expect((await dayLogsRepo.get('2026-12-30'))?.targets?.kcal).toBe(2500)
+  })
+})

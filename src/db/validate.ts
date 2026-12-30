@@ -52,6 +52,8 @@ export function checkDayType(d: unknown) {
 export function checkDayLog(l: unknown) {
   check(isObj(l) && typeof l.date === 'string' && DATE.test(l.date) && DAY_TYPES.has(l.dayType as string), 'day')
   check(optionalNumber((l as Record<string, unknown>).deletedAt), 'day')
+  const targets = (l as Record<string, unknown>).targets
+  check(targets === undefined || isNutrients(targets), 'day targets')
   for (const e of list((l as Record<string, unknown>).entries, 'day entries')) {
     check(isObj(e) && isText(e.id) && typeof e.name === 'string', 'day entry')
     check(typeof (e as Record<string, unknown>).planned === 'boolean' && typeof (e as Record<string, unknown>).ticked === 'boolean', 'day entry')
