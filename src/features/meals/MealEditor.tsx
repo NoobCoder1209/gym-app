@@ -13,6 +13,8 @@ import { MacroFigures, StackedBar } from '../shared/MacroBars'
 import { kcalTextFromMacros } from '../shared/kcal'
 import { MACROS } from '../shared/macros'
 import { Button, Chip, Sheet, TextField } from '../shared/ui'
+import { StaleBanner } from '../shared/StaleBanner'
+import { useRemoteChange } from '../shared/useRemoteChange'
 import { useLoad } from '../shared/useLoad'
 import { FoodPicker } from './FoodPicker'
 
@@ -72,15 +74,55 @@ const gramsText = (g: number) => String(Math.round(g * 10) / 10)
  * A typed-totals meal (`entered`) is stored as one 100 g item of a hidden food (`mealId` set)
  * with a 100 g "portion" unit. `enteredFood` is that food, loaded by the page with the meal.
  */
-export function MealEditor({
-  meal,
-  enteredFood,
-  onSaved,
-}: {
+type MealEditorProps = {
   meal?: Meal
   enteredFood?: Food
   onSaved?: (meal: Meal) => void
-}) {
+}
+
+/** The meal editor, guarded against saving over a copy a sync changed while it was open. */
+export function MealEditor(props: MealEditorProps) {
+  const [loaded, setLoaded] = useState({ meal: props.meal, enteredFood: props.enteredFood })
+  const [version, setVersion] = useState(0)
+  const keys = [
+    ...(loaded.meal ? [`meal:${loaded.meal.id}`] : []),
+    ...(loaded.enteredFood ? [`food:${loaded.enteredFood.id}`] : []),
+  ]
+  const [changed, reset] = useRemoteChange(keys)
+  // Also caught on save: a change made before this editor subscribed (or in another tab).
+  const [staleOnSave, setStaleOnSave] = useState(false)
+  const stale = changed || staleOnSave
+  async function reload() {
+    const meal = loaded.meal ? await mealsRepo.get(loaded.meal.id) : undefined
+    const foodId = meal?.entered ? meal.items[0]?.foodId : undefined
+    const enteredFood = foodId ? await foodsRepo.get(foodId) : undefined
+    setLoaded({ meal: meal ?? loaded.meal, enteredFood })
+    setVersion((v) => v + 1)
+    setStaleOnSave(false)
+    reset()
+  }
+  return (
+    <>
+      {stale && <StaleBanner onReload={() => void reload()} />}
+      <MealEditorFields
+        key={version}
+        {...props}
+        meal={loaded.meal}
+        enteredFood={loaded.enteredFood}
+        blocked={stale}
+        onStale={() => setStaleOnSave(true)}
+      />
+    </>
+  )
+}
+
+function MealEditorFields({
+  meal,
+  enteredFood,
+  onSaved,
+  blocked,
+  onStale,
+}: MealEditorProps & { blocked: boolean; onStale: () => void }) {
   const [name, setName] = useState(meal?.name ?? '')
   // A typed-totals meal has no real food rows; "Build from foods" starts with an empty list.
   const [rows, setRows] = useState<Row[]>(() =>
@@ -180,6 +222,11 @@ export function MealEditor({
     try {
       const mealId = meal?.id ?? newId()
       const saved = await db.transaction('rw', db.foods, db.meals, db.dayTypes, async () => {
+        // Never save over a newer copy than the one this editor opened.
+        if (meal) {
+          const stored = await db.meals.get(meal.id)
+          if (stored && stored.updatedAt !== meal.updatedAt) return null
+        }
         if (mode === 'totals') {
           // Keep any fields the editor does not show, and bring the food back if it was deleted.
           const { deletedAt: _deleted, ...existing } = enteredFood ?? ({} as Partial<Food>)
@@ -203,6 +250,10 @@ export function MealEditor({
           items: parsed.map((r) => ({ foodId: r.foodId, grams: r.value! })),
         })
       })
+      if (!saved) {
+        onStale()
+        return
+      }
       onSaved?.(saved)
     } finally {
       setSaving(false)
@@ -348,7 +399,7 @@ export function MealEditor({
         </div>
       )}
 
-      <Button disabled={!valid || saving} onClick={() => void save()} className="w-full">
+      <Button disabled={!valid || saving || blocked} onClick={() => void save()} className="w-full">
         Save meal
       </Button>
 

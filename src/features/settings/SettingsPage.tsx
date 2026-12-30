@@ -1,10 +1,13 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { clearAuthLanding, peekAuthLanding, type AuthLanding } from '../../app/authLanding'
 import { localDate } from '../../core/date'
 import { formatInt } from '../../core/format'
 import { cancelImmediateApply, checkForUpdate, requestImmediateApply, type UpdateCheck } from '../../app/updates'
 import { APP_VERSION, BUILD_TIME, describeBuild } from '../../app/version'
 import { BackupError, exportAll, readBackup, restoreBackup, type Backup } from '../../db/backup'
+import { useSession } from '../../sync/auth'
 import { ChevronRight } from '../shared/icons'
+import { AccountSection } from './AccountSection'
 import { Button, Group, PageHeader, Sheet } from '../shared/ui'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${formatInt(n)} ${n === 1 ? one : many}`
@@ -45,7 +48,17 @@ const UPDATE_TEXT: Record<UpdateCheck, string> = {
 
 const rowClass = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-divider py-2.5 text-left'
 
+const LANDING_TEXT: Record<AuthLanding, string> = {
+  confirmed: 'Email confirmed. Open the app from your home screen and sign in.',
+  link_error:
+    'That confirmation link has expired or was already used. Try signing in; if it says to confirm, create the account again.',
+}
+
 export function SettingsPage() {
+  const session = useSession()
+  // Left by the confirmation link (see app/authLanding). Shown once.
+  const [landing] = useState(peekAuthLanding)
+  useEffect(() => clearAuthLanding(), [])
   const input = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status>(null)
   const [pending, setPending] = useState<Backup | null>(null)
@@ -90,8 +103,11 @@ export function SettingsPage() {
     try {
       await restoreBackup(pending)
       setStatus({ tone: 'ok', text: 'Backup restored.' })
-    } catch {
-      setStatus({ tone: 'error', text: 'The backup could not be restored. Nothing was changed.' })
+    } catch (e) {
+      setStatus({
+        tone: 'error',
+        text: e instanceof BackupError ? e.message : 'The backup could not be restored. Nothing was changed.',
+      })
     } finally {
       setBusy(false)
       setPending(null)
@@ -102,6 +118,12 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="px-5 pb-6">
+        {landing && (
+          <p role="status" className="mt-4 rounded-xl bg-raised px-3.5 py-3 text-[14px]">
+            {LANDING_TEXT[landing]}
+          </p>
+        )}
+        <AccountSection />
         <Group title="Your data">
           <button type="button" onClick={() => void onExport()} className={rowClass}>
             <div>
@@ -125,9 +147,11 @@ export function SettingsPage() {
             />
           </label>
         </Group>
-        <p className="mt-2 px-1 text-[12px] text-muted">
-          Your data lives only on this phone for now. Export a backup now and then, until sync arrives.
-        </p>
+        {session.status !== 'signed_in' && (
+          <p className="mt-2 px-1 text-[12px] text-muted">
+            Your data lives only on this phone for now. Export a backup now and then, until sync arrives.
+          </p>
+        )}
         <Group title="App">
           <button type="button" onClick={() => void onCheckUpdate()} disabled={update === 'checking'} className={rowClass}>
             <div>

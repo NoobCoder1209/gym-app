@@ -10,6 +10,12 @@ import { mealsRepo } from './meals'
 
 beforeEach(resetDb)
 
+type Snap = Awaited<ReturnType<typeof snapshot>>
+function withoutStamps(s: Snap) {
+  const strip = <T extends { updatedAt: number }>(rows: T[]) => rows.map(({ updatedAt: _u, ...rest }) => (void _u, rest))
+  return { foods: strip(s.foods), meals: strip(s.meals), dayTypes: strip(s.dayTypes), dayLogs: strip(s.dayLogs) }
+}
+
 async function snapshot() {
   return {
     foods: await db.foods.orderBy('id').toArray(),
@@ -46,7 +52,8 @@ describe('backup', () => {
     await resetDb()
     await seedFood('Something else', nutrients(1))
     await importAll(blob)
-    expect(await snapshot()).toEqual(before)
+    // A restore stamps every record with the time of the restore (so it wins on every device).
+    expect(withoutStamps(await snapshot())).toEqual(withoutStamps(before))
   })
 
   it('rejects a file that is not a backup and keeps the current data', async () => {
@@ -145,5 +152,61 @@ describe('backup of typed-totals meals and hand-set kcal', () => {
     expect((await mealsRepo.get(meal.id))?.entered).toBe(true)
     expect((await foodsRepo.get(food.id))?.mealId).toBe(meal.id)
     expect((await dayTypesRepo.get('rest')).kcalManual).toBe(true)
+  })
+})
+
+describe('restore while signed in', () => {
+  it('makes the backup the truth on the server too', async () => {
+    const { FakeServer } = await import('../test/fakeServer')
+    const { createSyncEngine } = await import('../sync/engine')
+    const server = new FakeServer()
+    const engine = createSyncEngine({ db, remote: () => server.remote(), status: () => 'signed_in' })
+
+    // The backup has Rice (old) and today's log. The server has a newer Rice, a food only it knows, and an old day.
+    const rice = await seedFood('Rice', nutrients(130))
+    await dayLogsRepo.put({ date: '2026-12-30', dayType: 'rest', entries: [], updatedAt: 0 })
+    const backup = await readBackup(await exportAll())
+    const serverOnly = { ...rice, id: 'server-only', name: 'Server food', updatedAt: 9_000_000_000_000 }
+    server.seed({ kind: 'food', id: rice.id, data: { ...rice, name: 'Rice on server' }, updatedAt: rice.updatedAt + 1000 })
+    server.seed({ kind: 'food', id: 'server-only', data: serverOnly, updatedAt: serverOnly.updatedAt })
+    server.seed({ kind: 'dayLog', id: '2026-12-01', data: { date: '2026-12-01', dayType: 'rest', entries: [], updatedAt: 5 }, updatedAt: 5 })
+
+    await restoreBackup(backup, { serverRecords: () => server.remote().listAll() })
+    expect(await engine.syncNow()).toMatchObject({ status: 'ok' })
+    expect(await engine.syncNow()).toMatchObject({ status: 'ok' })
+
+    expect((await foodsRepo.get(rice.id))?.name).toBe('Rice')
+    expect((server.get('food', rice.id)!.data as { name: string }).name).toBe('Rice')
+    expect((await foodsRepo.get('server-only'))?.deletedAt).toEqual(expect.any(Number))
+    expect((server.get('food', 'server-only')!.data as { deletedAt?: number }).deletedAt).toEqual(expect.any(Number))
+    expect((await db.dayLogs.get('2026-12-01'))?.deletedAt).toEqual(expect.any(Number))
+    expect((server.get('dayLog', '2026-12-01')!.data as { deletedAt?: number }).deletedAt).toEqual(expect.any(Number))
+  })
+
+  it('stamps every restored record with now', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(5_000_000)
+    await seedFood('Rice', nutrients(130))
+    const backup = await readBackup(await exportAll())
+    vi.setSystemTime(6_000_000)
+    await restoreBackup(backup)
+    expect((await foodsRepo.all())[0].updatedAt).toBe(6_000_000)
+    vi.useRealTimers()
+  })
+
+  it('refuses to restore while signed in but offline, and changes nothing', async () => {
+    const { RemoteError } = await import('../sync/remote')
+    await seed()
+    const before = await snapshot()
+    const backup = await readBackup(await exportAll())
+    await expect(
+      restoreBackup(backup, { serverRecords: async () => Promise.reject(new RemoteError('offline', 'Failed to fetch')) }),
+    ).rejects.toThrow('Connect to the internet to restore while signed in.')
+    expect(await snapshot()).toEqual(before)
+  })
+
+  it('accepts a deleted day log in a backup', async () => {
+    await dayLogsRepo.put({ date: '2026-12-01', dayType: 'rest', entries: [], updatedAt: 0, deletedAt: 5 })
+    await expect(readBackup(await exportAll())).resolves.toMatchObject({ dayLogs: [{ deletedAt: 5 }] })
   })
 })

@@ -1,14 +1,19 @@
 import { newId } from '../core/id'
 import type { Meal } from '../core/types'
 import { db } from './db'
+import { stamp } from './stamp'
 
 export type MealInput = Omit<Meal, 'id' | 'updatedAt'> & { id?: string }
 
 export const mealsRepo = {
   async put(input: MealInput): Promise<Meal> {
-    const meal: Meal = { ...input, id: input.id ?? newId(), updatedAt: Date.now() }
-    await db.meals.put(meal)
-    return meal
+    return db.transaction('rw', db.meals, async () => {
+      const id = input.id ?? newId()
+      const existing = input.id ? await db.meals.get(id) : undefined
+      const meal: Meal = { ...input, id, updatedAt: stamp(existing) }
+      await db.meals.put(meal)
+      return meal
+    })
   },
 
   /** Returns the record even when soft-deleted. */
@@ -27,13 +32,14 @@ export const mealsRepo = {
   async remove(id: string): Promise<void> {
     await db.transaction('rw', db.meals, db.dayTypes, db.foods, async () => {
       const now = Date.now()
-      await db.meals.update(id, { deletedAt: now, updatedAt: now })
+      const meal = await db.meals.get(id)
+      if (meal) await db.meals.put({ ...meal, deletedAt: now, updatedAt: stamp(meal, now) })
       const own = (await db.foods.toArray()).filter((f) => f.mealId === id && f.deletedAt === undefined)
-      for (const f of own) await db.foods.update(f.id, { deletedAt: now, updatedAt: now })
+      for (const f of own) await db.foods.put({ ...f, deletedAt: now, updatedAt: stamp(f, now) })
       const dayTypes = await db.dayTypes.toArray()
       for (const d of dayTypes) {
         if (d.mealIds.includes(id)) {
-          await db.dayTypes.put({ ...d, mealIds: d.mealIds.filter((m) => m !== id), updatedAt: now })
+          await db.dayTypes.put({ ...d, mealIds: d.mealIds.filter((m) => m !== id), updatedAt: stamp(d, now) })
         }
       }
     })

@@ -45,6 +45,7 @@ describe('FoodForm', () => {
 
     await fillRice(user)
     await user.click(screen.getByRole('button', { name: 'Save food' }))
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled())
 
     expect(onSaved).toHaveBeenCalledTimes(1)
     const food = onSaved.mock.calls[0][0]
@@ -85,6 +86,7 @@ describe('FoodForm', () => {
     await user.type(screen.getByLabelText('Unit name'), 'piece')
     await user.type(screen.getByLabelText('Unit grams'), '50')
     await user.click(screen.getByRole('button', { name: 'Save food' }))
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(onSaved.mock.calls[0][0].units).toEqual([{ label: 'piece', grams: 50 }])
   })
 
@@ -109,6 +111,7 @@ describe('FoodForm', () => {
     expect(screen.getByText(/Check these values/)).toBeInTheDocument()
     expect(screen.getByLabelText('kcal')).toHaveValue('239')
     await user.click(screen.getByRole('button', { name: 'Save food' }))
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled())
     const food = onSaved.mock.calls[0][0]
     expect(food.incomplete).toBeUndefined()
     expect(food.source).toBe('off')
@@ -130,6 +133,7 @@ describe('FoodForm', () => {
     await user.clear(screen.getByLabelText('Name'))
     await user.type(screen.getByLabelText('Name'), 'White rice')
     await user.click(screen.getByRole('button', { name: 'Save food' }))
+    await vi.waitFor(() => expect(onSaved).toHaveBeenCalled())
     expect(onSaved.mock.calls[0][0].id).toBe(existing.id)
     expect((await foodsRepo.all()).map((f) => f.name)).toEqual(['White rice'])
   })

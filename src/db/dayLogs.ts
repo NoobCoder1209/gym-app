@@ -1,6 +1,7 @@
 import { localDate } from '../core/date'
 import type { DayLog, LogEntry } from '../core/types'
 import { db } from './db'
+import { stamp } from './stamp'
 
 const HISTORY_DAYS = 60
 
@@ -10,7 +11,12 @@ const eaten = (e: LogEntry) => e.ticked || !e.planned
 function recentLogs(today: string): Promise<DayLog[]> {
   const [y, m, d] = today.split('-').map(Number)
   const cutoff = localDate(new Date(y, m - 1, d - HISTORY_DAYS))
-  return db.dayLogs.where('date').aboveOrEqual(cutoff).reverse().toArray()
+  return db.dayLogs
+    .where('date')
+    .aboveOrEqual(cutoff)
+    .reverse()
+    .filter((l) => l.deletedAt === undefined)
+    .toArray()
 }
 
 export const dayLogsRepo = {
@@ -18,16 +24,47 @@ export const dayLogsRepo = {
     return db.dayLogs.get(date)
   },
 
+  /** Saves an edit made by the owner. */
   async put(log: DayLog): Promise<void> {
-    await db.dayLogs.put({ ...log, updatedAt: Date.now() })
+    await db.transaction('rw', db.dayLogs, async () => {
+      await db.dayLogs.put({ ...log, updatedAt: stamp(await db.dayLogs.get(log.date)) })
+    })
   },
 
-  /** Returns the day's log, creating it with `create` in the same transaction if it does not exist yet. */
+  /**
+   * Saves a day the owner hasn't touched (the app built it from the defaults) with `updatedAt: 0`,
+   * so on a new phone the server's copy of the same day wins over it. Returns false and writes
+   * nothing if the stored day changed since `basedOn` was read.
+   */
+  async putUntouched(log: DayLog, basedOn?: DayLog): Promise<boolean> {
+    return db.transaction('rw', db.dayLogs, async () => {
+      const stored = await db.dayLogs.get(log.date)
+      // Only over a day that is still empty and untouched: a sync (or the owner) may have written
+      // a real day between reading it and now, and that must win.
+      const untouched =
+        stored !== undefined &&
+        !stored.touched &&
+        stored.deletedAt === undefined &&
+        stored.entries.length === 0 &&
+        (stored.updatedAt === 0 || (basedOn !== undefined && JSON.stringify(stored) === JSON.stringify(basedOn)))
+      if (!untouched) return false
+      // Keep the stored stamp: 0 for a never-edited day, or the real stamp of a day it matched.
+      await db.dayLogs.put({ ...log, updatedAt: stored.updatedAt })
+      return true
+    })
+  },
+
+  /**
+   * Returns the day's log, creating it with `create` in the same transaction if it does not exist
+   * yet. A created day is untouched (`updatedAt: 0`) until the owner changes it.
+   */
   async getOrCreate(date: string, create: () => Promise<DayLog>): Promise<DayLog> {
     return db.transaction('rw', [db.dayLogs, db.dayTypes, db.meals, db.foods], async () => {
       const existing = await db.dayLogs.get(date)
-      if (existing) return existing
-      const log = { ...(await create()), date, updatedAt: Date.now() }
+      if (existing && existing.deletedAt === undefined) return existing
+      // Over a deleted day (a restore removed it), the new day must be newer than the deletion.
+      const log: DayLog = { ...(await create()), date, updatedAt: existing ? stamp(existing) : 0 }
+      delete log.deletedAt
       await db.dayLogs.put(log)
       return log
     })

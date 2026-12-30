@@ -2,6 +2,7 @@ import { newId } from '../core/id'
 import { normalizeBarcode } from '../core/off'
 import type { Food } from '../core/types'
 import { db } from './db'
+import { stamp } from './stamp'
 
 export type FoodInput = Omit<Food, 'id' | 'updatedAt'> & { id?: string }
 
@@ -10,12 +11,16 @@ const live = (f: Food) => f.deletedAt === undefined && f.mealId === undefined
 
 export const foodsRepo = {
   async put(input: FoodInput): Promise<Food> {
-    const food: Food = { ...input, id: input.id ?? newId(), updatedAt: Date.now() }
-    const code = input.barcode?.trim()
-    if (code) food.barcode = normalizeBarcode(code)
-    else delete food.barcode
-    await db.foods.put(food)
-    return food
+    return db.transaction('rw', db.foods, async () => {
+      const id = input.id ?? newId()
+      const existing = input.id ? await db.foods.get(id) : undefined
+      const food: Food = { ...input, id, updatedAt: stamp(existing) }
+      const code = input.barcode?.trim()
+      if (code) food.barcode = normalizeBarcode(code)
+      else delete food.barcode
+      await db.foods.put(food)
+      return food
+    })
   },
 
   /** Returns the record even when soft-deleted. */
@@ -44,8 +49,11 @@ export const foodsRepo = {
 
   /** Soft delete: kept for sync and history, hidden from lists. */
   async remove(id: string): Promise<void> {
-    const now = Date.now()
-    await db.foods.update(id, { deletedAt: now, updatedAt: now })
+    await db.transaction('rw', db.foods, async () => {
+      const existing = await db.foods.get(id)
+      if (!existing) return
+      await db.foods.put({ ...existing, deletedAt: Date.now(), updatedAt: stamp(existing) })
+    })
   },
 
   async all(): Promise<Food[]> {

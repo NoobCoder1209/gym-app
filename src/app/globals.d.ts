@@ -2,3 +2,14 @@
 declare const __APP_VERSION__: string
 /** ISO time of the build. Set in vite.config.ts. */
 declare const __BUILD_TIME__: string
+
+interface ImportMetaEnv {
+  /** Supabase Project URL, e.g. https://abcd1234.supabase.co. Missing: sync is off. */
+  readonly VITE_SUPABASE_URL?: string
+  /** Supabase anon / publishable key (public by design). Missing: sync is off. */
+  readonly VITE_SUPABASE_ANON_KEY?: string
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv
+}

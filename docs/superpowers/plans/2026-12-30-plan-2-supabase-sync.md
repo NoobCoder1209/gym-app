@@ -103,6 +103,15 @@
 - **N8:** no runtime caching for `*.supabase.co` in the service worker.
 - **N9:** the anon/publishable key (`sb_publishable_…` or a legacy anon JWT) lives in a repo **Variable**, not a Secret, because it is public by design and RLS is the protection.
 
+## Plan change: email and password instead of an emailed code (2026-12-30)
+
+This overrides the code-based sign-in above (the Goal line, B3, B4, S4's resend limit and S10, and Task 2's `sendCode`/`verifyCode`).
+
+- **Why:** the code flow needs `{{ .Token }}` in the email templates. Supabase's free plan with the built-in email sender refuses custom templates (`400 entitlement_required: auth.email_templates`). The default "Magic Link" and "Confirm signup" emails carry only a link, and on iOS a link opens Safari, whose storage is separate from the home-screen app, so a link can't sign the app in. Custom SMTP would unlock templates, but the owner chose email and password instead (once per device).
+- **Sign-in:** `createAccount(email, password)` calls `signUp` with `emailRedirectTo` set to the app URL. `signIn(email, password)` calls `signInWithPassword`. The confirmation link may open in Safari; that's fine, because it only confirms the account, and the owner then signs in inside the app. With no session after `signUp`, the app says "Check your email and tap the confirmation link, then come back here and sign in."
+- **Errors** are mapped on `error.code`/`status`: `invalid_credentials`, `email_not_confirmed`, `weak_password`, `user_already_exists`/`email_exists`, `signup_disabled`, `over_request_rate_limit`, `over_email_send_rate_limit`, offline and 5xx. The pending-code storage and the 60 s resend timer are gone.
+- **Dashboard:** Email provider on, "Confirm email" on, minimum password length 8, Site URL = the app URL, then "Allow new users to sign up" off after the account is confirmed. No template changes. There is no in-app password reset; reset from the Supabase dashboard.
+
 ---
 
 ### Task 1: Supabase schema and access rules

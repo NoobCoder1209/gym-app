@@ -8,8 +8,11 @@ import { foodsRepo } from '../../db/foods'
 import { PlusIcon, CloseIcon } from '../shared/icons'
 import { MACROS } from '../shared/macros'
 import { Button, Chip, TextField } from '../shared/ui'
+import { StaleBanner } from '../shared/StaleBanner'
+import { useRemoteChange } from '../shared/useRemoteChange'
 
-export type FoodFormInitial = Partial<FoodDraft> & { id?: string }
+/** `updatedAt` of an existing food is the version being edited; saving over a newer one is refused. */
+export type FoodFormInitial = Partial<FoodDraft> & { id?: string; updatedAt?: number }
 
 type UnitRow = { key: number; label: string; grams: string }
 
@@ -26,18 +29,50 @@ let unitKey = 0
  * Create or edit a food. Nutrients are per 100 g (or ml). kcal is required; an empty macro
  * counts as 0, and anything that does not parse (negative, letters) disables saving.
  */
-export function FoodForm({
-  initial,
-  notice,
-  onSaved,
-  submitLabel = 'Save food',
-}: {
+type FoodFormProps = {
   initial?: FoodFormInitial
   /** Message shown above the form, e.g. why the scanner sent the owner here. */
   notice?: string
   onSaved: (food: Food) => void
   submitLabel?: string
-}) {
+}
+
+/**
+ * The food form, plus a guard: if a sync changes this food while it's open, saving is blocked
+ * until the owner reloads the newer copy, so an older edit never silently overwrites it.
+ */
+export function FoodForm(props: FoodFormProps) {
+  const [initial, setInitial] = useState(props.initial)
+  const [version, setVersion] = useState(0)
+  const id = initial?.id
+  const [changed, reset] = useRemoteChange(id ? [`food:${id}`] : [])
+  // Also caught on save: a change made before this form subscribed (or in another tab).
+  const [staleOnSave, setStaleOnSave] = useState(false)
+  const stale = changed || staleOnSave
+  async function reload() {
+    if (!id) return
+    const latest = await foodsRepo.get(id)
+    if (latest) setInitial(latest)
+    setVersion((v) => v + 1)
+    setStaleOnSave(false)
+    reset()
+  }
+  return (
+    <>
+      {stale && <StaleBanner onReload={() => void reload()} />}
+      <FoodFormFields key={version} {...props} initial={initial} blocked={stale} onStale={() => setStaleOnSave(true)} />
+    </>
+  )
+}
+
+function FoodFormFields({
+  initial,
+  notice,
+  onSaved,
+  submitLabel = 'Save food',
+  blocked,
+  onStale,
+}: FoodFormProps & { blocked: boolean; onStale: () => void }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [nameOriginal, setNameOriginal] = useState(initial?.nameOriginal ?? '')
   const [barcode, setBarcode] = useState(initial?.barcode ?? '')
@@ -108,12 +143,20 @@ export function FoodForm({
     return { per100, invalid, unitErrors, units: parsedUnits }
   }, [values, units])
 
-  const canSave = name.trim() !== '' && parsed.invalid.size === 0 && parsed.unitErrors.size === 0 && !saving
+  const canSave =
+    name.trim() !== '' && parsed.invalid.size === 0 && parsed.unitErrors.size === 0 && !saving && !blocked
 
   async function save() {
     if (!canSave) return
     setSaving(true)
     try {
+      if (initial?.id && initial.updatedAt !== undefined) {
+        const stored = await foodsRepo.get(initial.id)
+        if (stored && stored.updatedAt !== initial.updatedAt) {
+          onStale()
+          return
+        }
+      }
       const food = await foodsRepo.put({
         ...(initial?.id ? { id: initial.id } : {}),
         name: name.trim(),
