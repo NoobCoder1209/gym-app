@@ -44,6 +44,65 @@
 4. **Restore from a backup file while signed in.** The restored data becomes the truth everywhere: restored records get `updatedAt = now`, and server records missing from the backup are soft-deleted (foods and meals) or overwritten (day types and day logs). The old data does not come back on the next pull. *(Task 4 test)*
 5. **Network drops in the middle of a sync, or the session expires.** The next sync retries from the last cursor without duplicating or losing anything. An expired session shows "Sign in again to keep syncing" and local use continues. *(Task 3 test, Task 5 test)*
 
+## Amendments after PR review (these override the task text below)
+
+**Blockers fixed**
+- **B1, first sync on a new phone must not overwrite the server.** "Never edited by the owner" is stored as `updatedAt: 0`. That covers seeded day types (`dayTypesRepo.get` seeding) and untouched day logs (created by `getOrCreate` or rebuilt by `loadDay`, `!touched`). A remote copy always beats `0`, on the device and on the server. This replaces the special case in `applyRemote`. `syncNow` order is **pull, then push**. Engine test "new phone": it starts from what the app really creates on first open (seeded day types plus an untouched empty log for today), not from an empty database. The server's day types and day log must survive and be pulled.
+- **B2, the UI must not write stale copies back.**
+  - The engine emits `syncEvents` with the changed `{kind, id}` list after `applyRemote`. `useToday` reloads when `dayLog:<today>`, any `dayType` or any `meal` changes. `DayTypeEditor`, `MealEditor` and `FoodForm` show "Updated on another device. Reload?" if their record changes while open, and never save over it silently.
+  - `useToday.commit()` does read-modify-write inside a Dexie `rw` transaction against the **stored** log, applying the action function to it, not to the in-memory copy.
+  - Test: Today is open, a pull replaces today's log, then a tick. Expected: the tick lands on top of the pulled entries.
+- **B3, the first email must carry a code.** The README tells the owner to put `{{ .Token }}` (and no link) in **both** the "Confirm signup" and "Magic Link" templates.
+- **B4, one error for a bad code.** `verifyCode` failure reasons: `bad_code` (403 `otp_expired`, which covers both wrong and expired), `rate_limited`, `offline`, `error`. Copy: "That code didn't work or has expired. Check the latest email or send a new one." Accept 6–10 digits.
+
+**Should-fix**
+- **S1, pull paging.**
+  - Keyset paging ordered by `server_updated_at, kind, id`. Each page re-queries `gte(cursor)` and skips rows already seen at exactly the cursor timestamp.
+  - The cursor is stored as the raw ISO string, so microseconds are kept.
+  - Every sync starts from `cursor - 5 minutes`; applying is idempotent.
+  - Tests: more than 500 rows sharing one `server_updated_at`, and a row updated between page 1 and page 2.
+- **S2, SQL hardening.**
+  - Parameter renamed to `p_rows`, called as `rpc('push_records', { p_rows })`.
+  - The function gets `set search_path = ''` and fully qualified names.
+  - `revoke execute on function public.push_records(jsonb) from public, anon;` before the grant to `authenticated`.
+  - Explicit `grant select, insert, update on public.records to authenticated;`.
+  - A `before insert or update` trigger forces `server_updated_at = now()`, so a direct PATCH can't hide rows from cursors.
+  - A deduplicate step (`distinct on (kind, id)` keeping the max `updated_at`) inside the function.
+  - Verification is curl only: `GET /rest/v1/records` with anon must return no rows or an error, and `POST /rest/v1/rpc/push_records` with anon must return 401/42501.
+- **S3, lock sign-ups.** README: after the owner's first successful sign-in, turn off Authentication → "Allow new users to sign up". `sendCode` uses `shouldCreateUser: true` (needed once). With sign-ups off, the server refuses new accounts anyway.
+- **S4, email limits.**
+  - Supabase's built-in sender allows about 2 emails per hour and only delivers to members of the Supabase organisation, so **the owner signs up to Supabase with the same email they will log in with**.
+  - Allow a 60 s per-address resend.
+  - The README and Task 7 note that phone plus desktop sign-in uses 2 of the hourly emails. If more are needed, set up custom SMTP (Resend free tier); the steps are optional in the README.
+- **S5, restore while signed in.**
+  - Add `deletedAt?: number` to `DayLog`. History and recents (`recentLogs`, `lastGramsFor`, `lastEatenDates`) skip deleted logs. Backup validation accepts the field.
+  - Restore while signed in:
+    1. Fetch `kind,id,data` for all server records **before** opening the Dexie transaction.
+    2. In one transaction: write the backup with `updatedAt = now`, and write **full** tombstones `{...data, deletedAt: now, updatedAt: now}` for server foods, meals and day logs missing from the backup.
+  - Signed in but offline: block the restore with "Connect to the internet to restore while signed in."
+- **S6, clocks.**
+  - Every repo write sets `updatedAt = Math.max(Date.now(), (existing?.updatedAt ?? 0) + 1)`, so an edit always beats the version it was based on.
+  - On a tie, `applyRemote` writes the remote copy when the data differs, which matches the server's "equal keeps the server copy".
+- **S7, iOS app switching.** On `visibilitychange` to hidden and on `pagehide`, push immediately (no debounce) through a `fetch` with `keepalive: true` (custom `fetch` passed to `createClient`). Scheduler tests cover this.
+- **S8, change detection.**
+  - Dexie table hooks (`creating`, `updating`) on the four tables call `requestSync()`, instead of hand-placed calls.
+  - `applyRemote` marks its transaction (`tx.source = 'sync'`), and the hooks ignore it.
+  - Test: a write through any path triggers a sync, but `applyRemote` does not.
+- **S9, keep-alive.** Add `create function public.ping() returns int language sql stable as 'select 1'; grant execute on function public.ping() to anon;`. The keep-alive curls `POST /rest/v1/rpc/ping`. The README explains how to un-pause from the dashboard (within 90 days) if Settings shows an old "Last synced".
+- **S10, the code step survives iOS killing the app.** Keep `{email, sentAt}` in `localStorage` until the code is verified or 1 hour has passed. Opening the app returns to the code step (test). A failed refresh on resume maps to the `expired` status.
+
+**Nits adopted**
+- **N1/N2:** when the remote copy is written, set `syncMeta = remote.updatedAt`; otherwise leave it, so the local copy is pushed. `syncNow` sets `syncMeta` from the value it sent, never by re-reading. Test: an edit during an in-flight push is pushed again on the next sync.
+- **N3:** deduplicate `kind:id` in each batch, on the client and on the server.
+- **N4, accepted losses:**
+  - Whole-record LWW drops one side of a same-day edit made on two devices.
+  - Merging two devices that both had local data can create duplicate foods with the same barcode.
+- **N5:** sign-out clears `syncMeta` and `pullCursor` (test).
+- **N6:** Task 7 signs the desktop session out afterwards. Codes never go into logs or PR text.
+- **N7:** trim the email before validating it.
+- **N8:** no runtime caching for `*.supabase.co` in the service worker.
+- **N9:** the anon/publishable key (`sb_publishable_…` or a legacy anon JWT) lives in a repo **Variable**, not a Secret, because it is public by design and RLS is the protection.
+
 ---
 
 ### Task 1: Supabase schema and access rules
