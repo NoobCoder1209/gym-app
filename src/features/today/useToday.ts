@@ -124,7 +124,9 @@ export function useToday() {
       const stored = (await db.dayLogs.get(mem.date)) ?? mem
       // Unchanged since the screen loaded it: keep the optimistic result, so new entry ids
       // (a meal swap) stay the same and the rows on screen don't remount.
-      const base = stored.updatedAt === mem.updatedAt ? optimistic : fn(stored)
+      const unchanged =
+        stored.dayType === mem.dayType && JSON.stringify(stored.entries) === JSON.stringify(mem.entries)
+      const base = unchanged ? optimistic : fn(stored)
       const next: DayLog = { ...base, touched: true, updatedAt: stamp(stored) }
       await db.dayLogs.put(next)
       return next
