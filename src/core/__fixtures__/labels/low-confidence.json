@@ -1,0 +1,80 @@
+{
+ "text": "на 100 g\nЕнергия 1520 kJ / 363 kcal\nМазнини 9,8 g\nБелтъци 11 g",
+ "words": [
+  {
+   "text": "на",
+   "confidence": 92,
+   "line": 0
+  },
+  {
+   "text": "100",
+   "confidence": 92,
+   "line": 0
+  },
+  {
+   "text": "g",
+   "confidence": 92,
+   "line": 0
+  },
+  {
+   "text": "Енергия",
+   "confidence": 92,
+   "line": 1
+  },
+  {
+   "text": "1520",
+   "confidence": 92,
+   "line": 1
+  },
+  {
+   "text": "kJ",
+   "confidence": 92,
+   "line": 1
+  },
+  {
+   "text": "/",
+   "confidence": 92,
+   "line": 1
+  },
+  {
+   "text": "363",
+   "confidence": 92,
+   "line": 1
+  },
+  {
+   "text": "kcal",
+   "confidence": 92,
+   "line": 1
+  },
+  {
+   "text": "Мазнини",
+   "confidence": 92,
+   "line": 2
+  },
+  {
+   "text": "9,8",
+   "confidence": 55,
+   "line": 2
+  },
+  {
+   "text": "g",
+   "confidence": 92,
+   "line": 2
+  },
+  {
+   "text": "Белтъци",
+   "confidence": 92,
+   "line": 3
+  },
+  {
+   "text": "11",
+   "confidence": 92,
+   "line": 3
+  },
+  {
+   "text": "g",
+   "confidence": 92,
+   "line": 3
+  }
+ ]
+}

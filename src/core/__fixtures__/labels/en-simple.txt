@@ -1,0 +1,9 @@
+Nutrition information per 100 g
+Energy 1690 kJ / 404 kcal
+Fat 15 g
+of which saturates 6.2 g
+Carbohydrate 57 g
+of which sugars 30 g
+Fibre 3.1 g
+Protein 7.4 g
+Salt 0.5 g
