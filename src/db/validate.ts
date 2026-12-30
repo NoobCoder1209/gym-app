@@ -59,9 +59,43 @@ export function checkDayLog(l: unknown) {
       check(isObj(i) && isText(i.itemId) && isText(i.foodId) && typeof i.foodName === 'string' && isPositive(i.grams) && isNutrients(i.per100), 'day entry item')
     }
   }
+  const session = (l as Record<string, unknown>).session
+  if (session !== undefined) {
+    check(isObj(session) && isText(session.sessionId) && typeof session.name === 'string', 'day session')
+    for (const x of list((session as Record<string, unknown>).exercises, 'day session exercises')) {
+      checkExercise(x)
+      check(typeof (x as Record<string, unknown>).done === 'boolean', 'day session exercise')
+    }
+  }
 }
 
-const CHECKS = { food: checkFood, meal: checkMeal, dayType: checkDayType, dayLog: checkDayLog } as const
+const isCount = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v > 0
+
+/** Structural only: the editor's 1–20 sets and 1–100 reps are limits of the UI, not of the data. */
+function checkExercise(x: unknown) {
+  check(isObj(x) && isText(x.id) && typeof x.name === 'string' && isCount(x.sets) && isCount(x.reps), 'exercise')
+}
+
+export function checkSession(s: unknown) {
+  check(isObj(s) && isText(s.id) && typeof s.name === 'string', 'training session')
+  check(optionalNumber((s as Record<string, unknown>).deletedAt), 'training session')
+  for (const x of list((s as Record<string, unknown>).exercises, 'session exercises')) checkExercise(x)
+}
+
+export function checkSchedule(w: unknown) {
+  check(isObj(w) && w.id === 'week', 'weekly schedule')
+  const days = list((w as Record<string, unknown>).days, 'weekly schedule days')
+  check(days.length === 7 && days.every((d) => d === null || isText(d)), 'weekly schedule')
+}
+
+const CHECKS = {
+  food: checkFood,
+  meal: checkMeal,
+  dayType: checkDayType,
+  dayLog: checkDayLog,
+  session: checkSession,
+  schedule: checkSchedule,
+} as const
 
 /** Whether a record from another source (sync) passes the same checks as a backup record. */
 export function isValidRecord(kind: keyof typeof CHECKS, data: unknown): boolean {

@@ -282,7 +282,7 @@ describe('Dexie version 2', () => {
     expect((await v2.foods.get('f1'))?.name).toBe('Rice')
     expect((await v2.dayLogs.get('2026-12-30'))?.entries).toHaveLength(1)
     expect(await v2.syncMeta.count()).toBe(0)
-    expect(v2.verno).toBe(2)
+    expect(v2.verno).toBe(3)
   })
 
   it('resets records the owner never edited, so a device upgraded from version 1 cannot overwrite the server', async () => {
@@ -370,6 +370,72 @@ describe('sign-out during a sync', () => {
     expect(await local.syncMeta.count()).toBe(0)
     expect(await local.syncState.get('pullCursor')).toBeUndefined()
     expect(await local.syncState.get('lastSyncedAt')).toBeUndefined()
+  })
+})
+
+describe('training records', () => {
+  const session = (id: string, name: string, updatedAt: number) => ({ id, name, exercises: [{ id: 'e1', name: 'Row', sets: 3, reps: 10 }], updatedAt })
+
+  it('pushes and pulls sessions and the schedule', async () => {
+    const a = device()
+    const b = device()
+    const server = new FakeServer()
+    await a.sessions.put(session('s1', 'Back', 10))
+    await a.schedule.put({ id: 'week', days: ['s1', null, null, null, null, null, null], updatedAt: 20 })
+    expect(await engine(a, server).syncNow()).toMatchObject({ status: 'ok', pushed: 2 })
+    await engine(b, server).syncNow()
+    expect((await b.sessions.get('s1'))?.name).toBe('Back')
+    expect((await b.schedule.get('week'))?.days[0]).toBe('s1')
+  })
+
+  it('one device reorders the week while the other edits a session: both survive', async () => {
+    const a = device()
+    const b = device()
+    const server = new FakeServer()
+    await a.sessions.put(session('s1', 'Back', 10))
+    await a.schedule.put({ id: 'week', days: ['s1', null, null, null, null, null, null], updatedAt: 10 })
+    await engine(a, server).syncNow()
+    await engine(b, server).syncNow()
+    await a.schedule.put({ id: 'week', days: [null, null, null, 's1', null, null, null], updatedAt: 30 })
+    await b.sessions.put(session('s1', 'Back and biceps', 40))
+    for (const d of [a, b, a]) await engine(d, server).syncNow()
+    for (const d of [a, b]) {
+      expect((await d.schedule.get('week'))?.days[3]).toBe('s1')
+      expect((await d.sessions.get('s1'))?.name).toBe('Back and biceps')
+    }
+  })
+
+  it('never pushes the seeded, never-set week', async () => {
+    const local = device()
+    await local.schedule.put({ id: 'week', days: Array(7).fill(null), updatedAt: 0 })
+    const server = new FakeServer()
+    expect(await engine(local, server).syncNow()).toMatchObject({ status: 'ok', pushed: 0 })
+    expect(server.rows.size).toBe(0)
+  })
+})
+
+describe('Dexie version 3', () => {
+  it('forgets the pull cursor, so a full pull fetches the kinds an older build skipped', async () => {
+    const name = `v3-${Math.random()}`
+    const { Dexie } = await import('dexie')
+    const v2 = new Dexie(name)
+    v2.version(1).stores({ foods: 'id, barcode, updatedAt', meals: 'id, updatedAt', dayTypes: 'id', dayLogs: 'date' })
+    v2.version(2).stores({ syncMeta: 'key', syncState: 'name' })
+    const server = new FakeServer()
+    server.seed({ kind: 'session', id: 's1', data: { id: 's1', name: 'Back', exercises: [], updatedAt: 5 }, updatedAt: 5 })
+    // The older build pulled past the session (it didn't know the kind) and moved its cursor on.
+    server.seed({ kind: 'food', id: 'f1', data: food('f1', 'Rice', 6), updatedAt: 6 })
+    await v2.table('syncState').put({ name: 'pullCursor', value: server.get('food', 'f1')!.serverUpdatedAt })
+    await v2.table('foods').put(food('f1', 'Rice', 6))
+    v2.close()
+    server.tick(10 * 60 * 1_000_000) // well past the 5-minute overlap
+
+    const v3 = new GymDb(name)
+    dbs.push(v3)
+    expect(await v3.syncState.get('pullCursor')).toBeUndefined()
+    await engine(v3, server).syncNow()
+    expect((await v3.sessions.get('s1'))?.name).toBe('Back')
+    expect(v3.verno).toBe(3)
   })
 })
 

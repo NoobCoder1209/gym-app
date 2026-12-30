@@ -59,7 +59,8 @@ export const dayLogsRepo = {
    * yet. A created day is untouched (`updatedAt: 0`) until the owner changes it.
    */
   async getOrCreate(date: string, create: () => Promise<DayLog>): Promise<DayLog> {
-    return db.transaction('rw', [db.dayLogs, db.dayTypes, db.meals, db.foods], async () => {
+    // The scope covers what `create` reads to build a day: day types, meals, foods, the schedule and sessions.
+    return db.transaction('rw', [db.dayLogs, db.dayTypes, db.meals, db.foods, db.schedule, db.sessions], async () => {
       const existing = await db.dayLogs.get(date)
       if (existing && existing.deletedAt === undefined) return existing
       // Over a deleted day (a restore removed it), the new day must be newer than the deletion.

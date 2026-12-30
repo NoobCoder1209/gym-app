@@ -75,4 +75,25 @@ export type DayLog = {
   touched?: true
   /** Soft delete: set when a restored backup did not have this day. Hidden from history. */
   deletedAt?: number
+  /** Today's training session, copied in when the day was built. Absent on rest days. */
+  session?: LoggedSession
 }
+
+export type Exercise = { id: string; name: string; sets: number; reps: number }
+
+export type TrainingSession = {
+  id: string
+  name: string
+  exercises: Exercise[]
+  updatedAt: number
+  deletedAt?: number
+}
+
+/** Monday-first. Each entry is a session id, or null for rest. One record, id 'week'. */
+export type WeekSchedule = { id: 'week'; days: (string | null)[]; updatedAt: number }
+
+/** A session's exercise as copied into a day, with whether it's done. */
+export type LoggedExercise = Exercise & { done: boolean }
+
+/** Today's session, copied into the day log so later edits to the session don't change it. */
+export type LoggedSession = { sessionId: string; name: string; exercises: LoggedExercise[] }

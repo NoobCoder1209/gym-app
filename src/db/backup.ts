@@ -1,19 +1,34 @@
-import type { DayLog, DayType, Food, Meal } from '../core/types'
+import type { DayLog, DayType, Food, Meal, TrainingSession, WeekSchedule } from '../core/types'
 import { serverSnapshot } from '../sync/snapshot'
 import type { SyncRecord } from '../sync/records'
 import { RemoteError } from '../sync/remote'
 import { db } from './db'
-import { checkDayLog, checkDayType, checkFood, checkMeal, InvalidRecordError, isObj, list } from './validate'
+import {
+  checkDayLog,
+  checkDayType,
+  checkFood,
+  checkMeal,
+  checkSchedule,
+  checkSession,
+  InvalidRecordError,
+  isObj,
+  list,
+} from './validate'
 
-export const BACKUP_VERSION = 1
+/** Version 2 (Plan 3) adds training sessions and the weekly schedule. Version 1 files still import. */
+export const BACKUP_VERSION = 2
 
 export type Backup = {
-  version: typeof BACKUP_VERSION
+  version: 1 | 2
   exportedAt: string
   foods: Food[]
   meals: Meal[]
   dayTypes: DayType[]
   dayLogs: DayLog[]
+  /** Missing in a version 1 file: then sessions are left as they are. */
+  sessions?: TrainingSession[]
+  /** Missing in a version 1 file, null when the week was never stored: then it is left as it is. */
+  schedule?: WeekSchedule | null
 }
 
 export class BackupError extends Error {
@@ -22,13 +37,24 @@ export class BackupError extends Error {
 
 /** Every table, soft-deleted records included, as a versioned JSON file. */
 export async function exportAll(): Promise<Blob> {
-  const [foods, meals, dayTypes, dayLogs] = await Promise.all([
+  const [foods, meals, dayTypes, dayLogs, sessions, schedule] = await Promise.all([
     db.foods.toArray(),
     db.meals.toArray(),
     db.dayTypes.toArray(),
     db.dayLogs.toArray(),
+    db.sessions.toArray(),
+    db.schedule.get('week'),
   ])
-  const backup: Backup = { version: BACKUP_VERSION, exportedAt: new Date().toISOString(), foods, meals, dayTypes, dayLogs }
+  const backup: Backup = {
+    version: BACKUP_VERSION,
+    exportedAt: new Date().toISOString(),
+    foods,
+    meals,
+    dayTypes,
+    dayLogs,
+    sessions,
+    schedule: schedule ?? null,
+  }
   return new Blob([JSON.stringify(backup)], { type: 'application/json' })
 }
 
@@ -43,8 +69,11 @@ export async function readBackup(file: Blob): Promise<Backup> {
   } catch {
     throw new BackupError('This file is not a backup from this app.')
   }
-  if (!isObj(data) || data.version !== BACKUP_VERSION) throw new BackupError('This file is not a backup from this app.')
+  if (!isObj(data) || (data.version !== 1 && data.version !== 2)) throw new BackupError('This file is not a backup from this app.')
+  const version = data.version
   let foods: unknown[], meals: unknown[], dayTypes: unknown[], dayLogs: unknown[]
+  let sessions: unknown[] | undefined
+  let schedule: unknown
   try {
     foods = list(data.foods, 'foods')
     meals = list(data.meals, 'meals')
@@ -54,17 +83,24 @@ export async function readBackup(file: Blob): Promise<Backup> {
     meals.forEach(checkMeal)
     dayTypes.forEach(checkDayType)
     dayLogs.forEach(checkDayLog)
+    if (version === 2) {
+      sessions = list(data.sessions, 'training sessions')
+      sessions.forEach(checkSession)
+      schedule = data.schedule ?? null
+      if (schedule !== null) checkSchedule(schedule)
+    }
   } catch (e) {
     if (e instanceof InvalidRecordError) throw new BackupError(e.message)
     throw e
   }
   return {
-    version: BACKUP_VERSION,
+    version,
     exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : '',
     foods: foods as Food[],
     meals: meals as Meal[],
     dayTypes: dayTypes as DayType[],
     dayLogs: dayLogs as DayLog[],
+    ...(version === 2 ? { sessions: sessions as TrainingSession[], schedule: schedule as WeekSchedule | null } : {}),
   }
 }
 
@@ -101,29 +137,51 @@ export async function restoreBackup(b: Backup, { serverRecords = serverSnapshot 
   const meals = b.meals.map((m) => ({ ...m, updatedAt: at('meal', m.id) }))
   const dayTypes = b.dayTypes.map((d) => ({ ...d, updatedAt: at('dayType', d.id) }))
   const dayLogs = b.dayLogs.map((l) => ({ ...l, updatedAt: at('dayLog', l.date) }))
+  // A version 1 file knows nothing of sessions and the schedule: those stay as they are.
+  const hasTraining = b.sessions !== undefined
+  const sessions = (b.sessions ?? []).map((s) => ({ ...s, updatedAt: at('session', s.id) }))
+  const schedule = b.schedule ? { ...b.schedule, updatedAt: at('schedule', 'week') } : null
 
   const inBackup = new Set([
     ...foods.map((f) => `food:${f.id}`),
     ...meals.map((m) => `meal:${m.id}`),
     ...dayLogs.map((l) => `dayLog:${l.date}`),
+    ...sessions.map((s) => `session:${s.id}`),
   ])
   for (const r of server ?? []) {
-    const key = `${r.kind}:${r.id}`
-    if (r.kind === 'dayType' || inBackup.has(key) || !isObj(r.data)) continue
+    if (inBackup.has(`${r.kind}:${r.id}`) || !isObj(r.data)) continue
     // A full copy marked deleted, so the record stays valid everywhere.
     const tombstone = { ...r.data, deletedAt: now, updatedAt: at(r.kind, r.id) }
-    if (r.kind === 'food') foods.push({ ...(tombstone as Food), id: r.id })
-    else if (r.kind === 'meal') meals.push({ ...(tombstone as Meal), id: r.id })
-    else dayLogs.push({ ...(tombstone as DayLog), date: r.id })
+    switch (r.kind) {
+      case 'food':
+        foods.push({ ...(tombstone as Food), id: r.id })
+        break
+      case 'meal':
+        meals.push({ ...(tombstone as Meal), id: r.id })
+        break
+      case 'dayLog':
+        dayLogs.push({ ...(tombstone as DayLog), date: r.id })
+        break
+      case 'session':
+        if (hasTraining) sessions.push({ ...(tombstone as TrainingSession), id: r.id })
+        break
+      case 'dayType':
+      case 'schedule':
+        // Fixed records: overwritten by the backup's copy, never deleted.
+        break
+    }
   }
 
-  await db.transaction('rw', [db.foods, db.meals, db.dayTypes, db.dayLogs], async () => {
+  await db.transaction('rw', [db.foods, db.meals, db.dayTypes, db.dayLogs, db.sessions, db.schedule], async () => {
     await Promise.all([db.foods.clear(), db.meals.clear(), db.dayTypes.clear(), db.dayLogs.clear()])
+    if (hasTraining) await db.sessions.clear()
     await Promise.all([
       db.foods.bulkPut(foods),
       db.meals.bulkPut(meals),
       db.dayTypes.bulkPut(dayTypes),
       db.dayLogs.bulkPut(dayLogs),
+      ...(hasTraining ? [db.sessions.bulkPut(sessions)] : []),
+      ...(schedule ? [db.schedule.put(schedule)] : []),
     ])
   })
 }
