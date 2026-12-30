@@ -129,4 +129,3 @@ describe('preprocess', () => {
     expect(bitmap.close).toHaveBeenCalled()
   })
 })
-

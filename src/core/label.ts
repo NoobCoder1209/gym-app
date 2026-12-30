@@ -53,10 +53,11 @@ const SUB_LINE = /^\s*[-–]\s*(наситени|захари|saturates|sugars)/
 /** A sub-line anywhere: never the value of a pending field. */
 const SUB_WORDS = /(наситени|захари|saturates|sugars)/iu
 /** Salt or sodium: a pending field above it had no value. */
-const SALT = /(сол|salt|натрий|sodium)/iu
+const SALT = /(?<![a-zа-я])(сол|salt|натрий|sodium)(?![a-zа-я])/iu
 const KCAL_HINT = /(kcal|ккал)/iu
 const REFERENCE = /((?<![a-zа-я])ri(?![a-zа-я])|reference|референт|(?<![a-zа-я])рд(?![a-zа-я])|прием)/iu
-const HEADER_100 = /(?:^|[^\d])100\s*(g|г|ml|мл|9)(?![a-zа-я])/iu
+// "100 g" (or "100 9", OCR's g). The 9 needs a space and no digit after it, so "1009 kJ" is a value.
+const HEADER_100 = /(?:^|[^\d])100(?:\s*(g|г|ml|мл)(?![a-zа-я])|\s+(9)(?![\d.,a-zа-я]))/iu
 const PORTION = /(порция|portion|serving)/iu
 const TRACES = /(следи|traces)/iu
 const ENERGY_UNIT = '(?:kj|кдж|kcal|ккал)'
@@ -176,7 +177,9 @@ function numbers(line: Line, from: number, to: number, twoColumns = false): Num[
     const end = start + m[0].length
     raw.push({ value, unit, less: Boolean(m[1]), confidence: confidenceAt(line, start, end), text: m[2], start, end })
   }
-  const glue = !(twoColumns && !raw.some((n) => n.unit))
+  // With two columns and no units, "4 9" may be two values. Only when there are exactly two
+  // numbers; "1,2 9 4 9" is "g" read as "9" in both columns.
+  const glue = !(twoColumns && raw.length === 2 && !raw.some((n) => n.unit))
   const out: Num[] = []
   for (const n of raw) {
     const prev = out[out.length - 1] as (typeof raw)[number] | undefined
@@ -285,7 +288,7 @@ export function parseLabel(ocr: OcrText): ParsedLabel {
       const header = HEADER_100.exec(lower)
       let offset = 0
       if (header) {
-        if (/^(ml|мл)$/iu.test(header[1])) per = 'ml'
+        if (/^(ml|мл)$/iu.test(header[1] ?? '')) per = 'ml'
         const portion = PORTION.exec(lower)
         if (portion) column = header.index < portion.index ? 0 : 1
         // "Per 100 ml: Energy 43 kcal": the label word follows the header.

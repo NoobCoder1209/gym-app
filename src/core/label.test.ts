@@ -269,6 +269,26 @@ describe('review fixes', () => {
     expect(r.check.has('fat')).toBe(false)
   })
 
+  it('1009 kJ is a value, not a "100 g" header', () => {
+    const r = parseLabel(fromText('на 100 g\nЕнергия 1009 kJ / 241 kcal'))
+    expect(r.values.kcal).toBe(241)
+    const r2 = parseLabel(fromText('Енергия 1009 kJ'))
+    expect(r2.values.kcal).toBeCloseTo(241.2, 1)
+  })
+
+  it('"9" read for "g" in both columns still gives the per-100 value', () => {
+    const r = parseLabel(fromText('на порция 30 g на 100 g\nМазнини 1,2 9 4 9'))
+    expect(r.values.fat).toBe(4)
+    expect(r.check.has('fat')).toBe(false)
+    const r2 = parseLabel(fromText('на порция 30 g на 100 g\nМазнини 1,2 9 4,0 9'))
+    expect(r2.values.fat).toBe(4)
+  })
+
+  it('a word that only contains "сол" does not end a pending field', () => {
+    const r = parseLabel(fromText('Влакнини\nсолен 3 g'))
+    expect(r.values.fibre).toBe(3)
+  })
+
   it('a column beyond the numbers on a line is unsure', () => {
     const r = parseLabel(fromText('на порция 30 g на 100 g\nМазнини 4 g'))
     expect(r.values.fat).toBe(4)

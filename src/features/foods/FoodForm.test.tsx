@@ -282,4 +282,3 @@ describe('FoodForm English names', () => {
     fetchSpy.mockRestore()
   })
 })
-
