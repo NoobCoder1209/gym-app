@@ -6,6 +6,12 @@ import type { DayLog, DayType, Food, Meal } from '../core/types'
 export type SyncMeta = { key: string; updatedAt: number }
 export type SyncStateRow = { name: string; value: string | number }
 
+/** Defaults shipped in Plan 1 (v0 builds) before kcal was calculated from the macros. */
+const OLD_DEFAULT_TARGETS: Partial<Record<DayType['id'], DayType['targets']>> = {
+  training: { kcal: 2400, protein: 160, carbs: 280, fat: 70, fibre: 30 },
+  rest: { kcal: 2100, protein: 160, carbs: 205, fat: 70, fibre: 30 },
+}
+
 export class GymDb extends Dexie {
   foods!: EntityTable<Food, 'id'>
   meals!: EntityTable<Meal, 'id'>
@@ -45,12 +51,14 @@ export class GymDb extends Dexie {
           .table<DayType, string>('dayTypes')
           .toCollection()
           .modify((d) => {
-            const defaults = DEFAULT_TARGETS[d.id]
+            // Today's defaults, or the ones Plan 1 shipped before kcal followed the macros.
+            const candidates = [DEFAULT_TARGETS[d.id], OLD_DEFAULT_TARGETS[d.id]].filter((t) => t !== undefined)
             const isDefault =
-              defaults !== undefined &&
               d.mealIds.length === 0 &&
               !d.kcalManual &&
-              (Object.keys(defaults) as (keyof typeof defaults)[]).every((k) => d.targets[k] === defaults[k])
+              candidates.some((defaults) =>
+                (Object.keys(defaults) as (keyof typeof defaults)[]).every((k) => d.targets[k] === defaults[k]),
+              )
             if (isDefault) d.updatedAt = 0
           })
       })

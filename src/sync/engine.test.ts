@@ -322,6 +322,19 @@ describe('Dexie version 2', () => {
     expect(server.get('dayType', 'training')?.updatedAt).toBe(recent - 1000)
   })
 
+  it('also resets the defaults the first builds shipped (2400 / 2100 kcal)', async () => {
+    const name = `upgrade-${Math.random()}`
+    const { Dexie } = await import('dexie')
+    const v1 = new Dexie(name)
+    v1.version(1).stores({ foods: 'id, barcode, updatedAt', meals: 'id, updatedAt', dayTypes: 'id', dayLogs: 'date' })
+    await v1.table('dayTypes').bulkPut([dayType('training', 2400, 90), dayType('rest', 2100, 90)])
+    v1.close()
+    const v2 = new GymDb(name)
+    dbs.push(v2)
+    expect((await v2.dayTypes.get('training'))?.updatedAt).toBe(0)
+    expect((await v2.dayTypes.get('rest'))?.updatedAt).toBe(0)
+  })
+
   it('keeps the time of a day type the owner changed', async () => {
     const name = `upgrade-${Math.random()}`
     const { Dexie } = await import('dexie')

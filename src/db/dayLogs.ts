@@ -48,7 +48,8 @@ export const dayLogsRepo = {
         stored.entries.length === 0 &&
         (stored.updatedAt === 0 || (basedOn !== undefined && JSON.stringify(stored) === JSON.stringify(basedOn)))
       if (!untouched) return false
-      await db.dayLogs.put({ ...log, updatedAt: 0 })
+      // Keep the stored stamp: 0 for a never-edited day, or the real stamp of a day it matched.
+      await db.dayLogs.put({ ...log, updatedAt: stored.updatedAt })
       return true
     })
   },

@@ -24,14 +24,14 @@ begin
 
   -- 1. A newer updated_at replaces the stored row.
   written := public.push_records('[{"kind":"food","id":"smoke","data":{"v":2},"updated_at":200}]');
-  if written <> 1 or (select data->>'v' from public.records where kind = 'food' and id = 'smoke') <> '2' then
+  if written <> 1 or (select data->>'v' from public.records where kind = 'food' and id = 'smoke') is distinct from '2' then
     raise exception 'check 1 failed: the newer row should win';
   end if;
 
   -- 2. An equal updated_at keeps the server copy; an older one too.
   written := public.push_records('[{"kind":"food","id":"smoke","data":{"v":3},"updated_at":200}]');
   written := written + public.push_records('[{"kind":"food","id":"smoke","data":{"v":0},"updated_at":50}]');
-  if written <> 0 or (select data->>'v' from public.records where kind = 'food' and id = 'smoke') <> '2' then
+  if written <> 0 or (select data->>'v' from public.records where kind = 'food' and id = 'smoke') is distinct from '2' then
     raise exception 'check 2 failed: an equal or older updated_at must keep the server copy';
   end if;
 
@@ -39,7 +39,7 @@ begin
   written := public.push_records(
     '[{"kind":"meal","id":"twice","data":{"v":"old"},"updated_at":1},{"kind":"meal","id":"twice","data":{"v":"new"},"updated_at":2}]'
   );
-  if (select data->>'v' from public.records where kind = 'meal' and id = 'twice') <> 'new' then
+  if (select data->>'v' from public.records where kind = 'meal' and id = 'twice') is distinct from 'new' then
     raise exception 'duplicate rows in one batch should keep the newest';
   end if;
 end;
@@ -54,6 +54,12 @@ begin
     raise exception 'check 3 failed: user B can see user A''s rows';
   end if;
   update public.records set data = '{"v":"hacked"}' where id = 'smoke';
+  begin
+    delete from public.records where id = 'smoke';
+    raise exception 'check 4 failed: delete must not be allowed';
+  exception when insufficient_privilege then
+    null; -- expected: no delete grant
+  end;
   perform public.push_records('[{"kind":"food","id":"smoke","data":{"v":"b"},"updated_at":999}]');
   -- B's push created B's own row; A's row is untouched (checked below as A).
   if (select count(*) from public.records) <> 1 then
@@ -66,12 +72,13 @@ set local request.jwt.claims = '{"sub":"00000000-0000-4000-8000-00000000000a","r
 
 do $$
 begin
-  if (select data->>'v' from public.records where kind = 'food' and id = 'smoke') <> '2' then
+  if (select data->>'v' from public.records where kind = 'food' and id = 'smoke') is distinct from '2' then
     raise exception 'check 3 failed: user B changed user A''s row';
   end if;
 end;
 $$;
 
-select 'smoke test passed' as result;
-
 rollback;
+
+-- Only reached when every check above passed.
+select 'smoke test passed' as result;
