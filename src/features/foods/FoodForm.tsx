@@ -102,10 +102,15 @@ function FoodFormFields({
   const [name, setName] = useState(initial?.name ?? '')
   const [nameOriginal, setNameOriginal] = useState(initial?.nameOriginal ?? '')
   const [translatedFrom, setTranslatedFrom] = useState<string | null>(null)
+  // What the fields hold now, read after the translation's await (the closure holds blur-time values).
   const nameNow = useRef(name)
+  const originalNow = useRef(nameOriginal)
   useEffect(() => {
     nameNow.current = name
   }, [name])
+  useEffect(() => {
+    originalNow.current = nameOriginal
+  }, [nameOriginal])
 
   /**
    * On leaving Name: a Bulgarian name gets an English one, the Bulgarian kept as the original.
@@ -114,12 +119,13 @@ function FoodFormFields({
    */
   async function translateOnBlur() {
     const bg = name.trim()
-    if (!hasCyrillic(bg) || (nameOriginal.trim() !== '' && nameOriginal.trim() !== bg)) return
+    const original = nameOriginal
+    if (!hasCyrillic(bg) || (original.trim() !== '' && original.trim() !== bg)) return
     const en = await translateName(bg)
-    // The owner may have kept typing meanwhile: then their text wins.
+    // The owner may have kept typing meanwhile: then their text wins, in either field.
     if (!en || nameNow.current.trim() !== bg) return
     setName(en)
-    setNameOriginal(bg)
+    if (originalNow.current === original) setNameOriginal(bg)
     setTranslatedFrom(bg)
   }
   const [barcode, setBarcode] = useState(initial?.barcode ?? '')
@@ -266,7 +272,10 @@ function FoodFormFields({
         label="Name"
         hint={translatedFrom ? `Translated from ${translatedFrom}` : 'In English'}
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => {
+          setName(e.target.value)
+          setTranslatedFrom(null)
+        }}
         onBlur={() => void translateOnBlur()}
         autoComplete="off"
       />

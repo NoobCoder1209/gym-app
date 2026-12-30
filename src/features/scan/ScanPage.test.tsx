@@ -195,6 +195,39 @@ describe('ScanPage', () => {
     fetchSpy.mockRestore()
   })
 
+  it('waits at most 3 s for the English name before saving the product', async () => {
+    const user = userEvent.setup()
+    let asked!: () => void
+    const askedP = new Promise<void>((r) => (asked = r))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_u, init) => {
+      asked()
+      return new Promise((_r, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+    })
+    let found!: () => void
+    lookup.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          found = () => resolve({ status: 'found', draft: { ...oatsDraft, name: 'Овесени ядки', nameOriginal: 'Овесени ядки' } })
+        }),
+    )
+    renderScan()
+    await scan(user)
+    // Fake the clock only now: Testing Library's findBy polling runs on setTimeout.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      found()
+      await askedP // not vi.waitFor: with fake timers it moves the clock on every poll
+      await vi.advanceTimersByTimeAsync(2_999)
+      expect(await foodsRepo.byBarcode(CODE)).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(1)
+      await vi.waitFor(async () => expect((await foodsRepo.byBarcode(CODE))?.name).toBe('Овесени ядки'))
+    } finally {
+      vi.useRealTimers()
+      fetchSpy.mockRestore()
+    }
+    expect(await screen.findByRole('dialog', { name: 'Add Овесени ядки' })).toBeInTheDocument()
+  })
+
   it('opens the form with the barcode when the product is not found', async () => {
     const user = userEvent.setup()
     lookup.mockResolvedValue({ status: 'not_found' })

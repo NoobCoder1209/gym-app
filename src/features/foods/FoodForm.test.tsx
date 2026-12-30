@@ -220,7 +220,7 @@ describe('FoodForm English names', () => {
     fetchSpy.mockRestore()
   })
 
-  it('does not re-translate a food whose Bulgarian name is already its original', async () => {
+  it('sends nothing for a food that already has an English name and a Bulgarian original', async () => {
     const user = userEvent.setup()
     const fetchSpy = answer('x')
     render(<FoodForm initial={{ name: 'Rolled oats', nameOriginal: 'Овесени ядки', per100: { kcal: 389 } }} onSaved={() => {}} />)
@@ -229,4 +229,57 @@ describe('FoodForm English names', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
     fetchSpy.mockRestore()
   })
+
+  /** A fetch that answers only when the test says so. */
+  function slowAnswer(text: string) {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      await gate
+      return new Response(JSON.stringify({ responseData: { translatedText: text }, responseStatus: 200 }))
+    })
+    return { spy, release }
+  }
+
+  it('the owner kept typing in Name while translating: their text wins', async () => {
+    const user = userEvent.setup()
+    const { spy, release } = slowAnswer('Oat biscuits')
+    render(<FoodForm onSaved={() => {}} />)
+    await user.type(screen.getByLabelText('Name'), 'Овесени бисквити')
+    await user.tab()
+    await user.type(screen.getByLabelText('Name'), ' с мед')
+    release()
+    await vi.waitFor(() => expect(spy).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.getByLabelText('Name')).toHaveValue('Овесени бисквити с мед')
+    expect(screen.getByLabelText('Original name')).toHaveValue('')
+    spy.mockRestore()
+  })
+
+  it('the owner typed an original name while translating: it is kept', async () => {
+    const user = userEvent.setup()
+    const { spy, release } = slowAnswer('Oat biscuits')
+    render(<FoodForm onSaved={() => {}} />)
+    await user.type(screen.getByLabelText('Name'), 'Овесени бисквити')
+    await user.tab()
+    await user.type(screen.getByLabelText('Original name'), 'Овесени бисквити Престиж')
+    release()
+    expect(await screen.findByDisplayValue('Oat biscuits')).toBeInTheDocument()
+    expect(screen.getByLabelText('Original name')).toHaveValue('Овесени бисквити Престиж')
+    spy.mockRestore()
+  })
+
+  it('editing the translated name clears the "Translated from" hint', async () => {
+    const user = userEvent.setup()
+    const fetchSpy = answer('Oat biscuits')
+    render(<FoodForm onSaved={() => {}} />)
+    await user.type(screen.getByLabelText('Name'), 'Овесени бисквити')
+    await user.tab()
+    const name = await screen.findByDisplayValue('Oat biscuits')
+    expect(screen.getByText('Translated from Овесени бисквити')).toBeInTheDocument()
+    await user.type(name, ' classic')
+    expect(screen.queryByText('Translated from Овесени бисквити')).not.toBeInTheDocument()
+    fetchSpy.mockRestore()
+  })
 })
+
