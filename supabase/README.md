@@ -1,16 +1,16 @@
 # Sync with Supabase: one-time setup
 
-The app works without this. When it is set up, you sign in once per device with a 6-digit code
-from an email, and your foods, meals, day types and days sync between devices in the background.
+The app works without this. When it is set up, you sign in once per device with your email and a
+password, and your foods, meals, day types and days sync between devices in the background.
 
 Everything here is on the Supabase **free plan**. You never need the `service_role` key, so don't
 copy it anywhere.
 
 ## 1. Create the account and project
 
-1. Sign up at [supabase.com](https://supabase.com) **with the same email you will sign in to the
-   app with**. Supabase's built-in email sender only delivers to members of your Supabase
-   organisation, so any other address never gets its code.
+1. Sign up at [supabase.com](https://supabase.com) **with the same email you will use in the
+   app**. Supabase's built-in email sender only delivers to members of your Supabase
+   organisation, so the confirmation email for any other address never arrives.
 2. Create a new project. Any name and region work; pick a region near you. Save the database
    password in your password manager (the app doesn't need it).
 
@@ -20,25 +20,16 @@ copy it anywhere.
 2. Paste the whole of [`migrations/0001_records.sql`](migrations/0001_records.sql) and press **Run**.
    It should finish with "Success. No rows returned".
 
-## 3. Sign-in by email code
+## 3. Sign-in by email and password
 
 1. **Authentication → Sign In / Providers → Email**: enabled, with **Confirm email** on.
-2. **Authentication → Emails → Templates**. Edit **both** of these templates:
-   - **Confirm signup** (used for the very first sign-in, which creates your account)
-   - **Magic Link** (used for every sign-in after that)
-
-   Replace each body with a code, and no link:
-
-   ```html
-   <h2>Your Gym sign-in code</h2>
-   <p>Enter this code in the app:</p>
-   <p style="font-size:28px;font-weight:700;letter-spacing:4px">{{ .Token }}</p>
-   <p>It expires in an hour. If you didn't ask for it, ignore this email.</p>
-   ```
-
-   Why no link: on an iPhone a link opens Safari, and Safari's storage is separate from the
-   home-screen app, so a link would sign in Safari, not the app.
+2. Same page: **Minimum password length** = `8` (the app asks for at least 8 characters too).
 3. **Authentication → URL Configuration → Site URL**: `https://noobcoder1209.github.io/gym-app/`.
+   The confirmation link in the sign-up email lands there. It may open in Safari rather than the
+   home-screen app; that's fine, the link only confirms the account.
+
+The email templates stay as they are (the free plan with the built-in sender doesn't allow
+custom templates, and the app doesn't need them).
 
 ## 4. Connect the app
 
@@ -54,11 +45,18 @@ copy it anywhere.
 For local development, copy `.env.example` to `.env.local` and fill in the same two values.
 `.env.local` is gitignored.
 
-## 5. Sign in, then lock sign-ups
+## 5. Create your account, then lock sign-ups
 
-1. On the phone: **Settings → Account** → your email → **Send code** → type the code.
-2. After your first successful sign-in, turn off **Authentication → Sign In / Providers →
-   "Allow new users to sign up"**. Your account keeps working; nobody else can create one.
+1. On the phone: **Settings → Account → Create account** → your email and a password (8+
+   characters; save it in your password manager).
+2. Open the email from Supabase and tap the confirmation link.
+3. Back in the app: **Sign in** with the same email and password. On other devices, just sign in.
+4. Once your account is confirmed and you're signed in, turn off **Authentication → Sign In /
+   Providers → "Allow new users to sign up"**. Your account keeps working; nobody else can
+   create one.
+
+Forgot the password? **Authentication → Users** → your user → **Send password recovery**, or set
+a new one there. The app has no reset screen.
 
 ## Check that the data is private
 
@@ -87,9 +85,9 @@ that failed.
 
 ## Limits worth knowing
 
-- **Emails.** The built-in sender allows only a few emails per hour (about 2). Signing in on the
-  phone and on a laptop uses 2. The app waits 60 s before it lets you ask for another code, and
-  never re-sends by itself. If you need more, see "Optional: your own email sender" below.
+- **Emails.** Signing in sends no email; only creating the account does (one confirmation). The
+  built-in sender allows about 2 emails an hour, which is plenty for that. If you ever need more,
+  see "Optional: your own email sender" below.
 - **Pausing.** A free project pauses after 7 days without requests. The weekly
   `.github/workflows/keepalive.yml` pings it. GitHub turns scheduled workflows off in a public repo
   after 60 days without commits, so also glance at **Settings → Account → Last synced** in the app.
@@ -100,7 +98,7 @@ that failed.
 
 ## Optional: your own email sender
 
-Only if 2 emails an hour isn't enough. [Resend](https://resend.com) has a free tier:
+Only if 2 emails an hour isn't enough (or you want custom email templates). [Resend](https://resend.com) has a free tier:
 
 1. Create a Resend account, add and verify a domain you own, create an API key.
 2. Supabase: **Authentication → Emails → SMTP Settings** → enable custom SMTP:

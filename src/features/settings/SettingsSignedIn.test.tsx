@@ -5,10 +5,9 @@ import { SettingsPage } from './SettingsPage'
 
 vi.mock('../../sync/auth', () => ({
   useSession: () => ({ email: 'a@b.c', status: 'signed_in' }),
-  pendingCode: () => null,
-  clearPendingCode: () => {},
-  sendCode: vi.fn(),
-  verifyCode: vi.fn(),
+  MIN_PASSWORD: 8,
+  signIn: vi.fn(),
+  createAccount: vi.fn(),
   signOut: vi.fn(),
 }))
 vi.mock('../../sync/engine', () => ({ syncNow: vi.fn() }))

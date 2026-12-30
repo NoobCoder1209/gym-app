@@ -4,8 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 type AuthCallback = (event: string, session: { user: { email: string } } | null) => void
 
 const fake = {
-  signInWithOtp: vi.fn(),
-  verifyOtp: vi.fn(),
+  signUp: vi.fn(),
+  signInWithPassword: vi.fn(),
   signOut: vi.fn(async () => ({ error: null })),
   getSession: vi.fn(async () => ({ data: { session: null as { user: { email: string } } | null }, error: null })),
   onAuthStateChange: vi.fn((cb: AuthCallback) => {
@@ -83,104 +83,87 @@ describe('sync client', () => {
   })
 })
 
-describe('sendCode', () => {
-  it('rejects a bad email without calling Supabase', async () => {
+const PASSWORD = 'correct horse'
+const retryable = (status: number) =>
+  Object.assign(new Error('fetch failed'), { name: 'AuthRetryableFetchError', status })
+
+describe('signIn', () => {
+  it('checks the email and password length before calling Supabase', async () => {
     const m = await load()
-    expect(await m.sendCode('bad')).toEqual({ ok: false, reason: 'invalid_email' })
-    expect(fake.signInWithOtp).not.toHaveBeenCalled()
+    expect(await m.signIn('bad', PASSWORD)).toEqual({ ok: false, reason: 'invalid_email' })
+    expect(await m.signIn('a@b.co', 'short')).toEqual({ ok: false, reason: 'weak_password' })
+    expect(fake.signInWithPassword).not.toHaveBeenCalled()
   })
 
-  it('trims the email and asks Supabase to create the user once', async () => {
+  it('signs in with a trimmed email', async () => {
     const m = await load()
-    fake.signInWithOtp.mockResolvedValue({ data: {}, error: null })
-    expect(await m.sendCode('  a@b.co ')).toEqual({ ok: true })
-    expect(fake.signInWithOtp).toHaveBeenCalledWith({ email: 'a@b.co', options: { shouldCreateUser: true } })
-    expect(m.pendingCode()).toMatchObject({ email: 'a@b.co' })
+    fake.signInWithPassword.mockResolvedValueOnce({ data: { session: { user: { email: 'a@b.co' } } }, error: null })
+    expect(await m.signIn('  a@b.co ', PASSWORD)).toEqual({ ok: true })
+    expect(fake.signInWithPassword).toHaveBeenCalledWith({ email: 'a@b.co', password: PASSWORD })
+    expect(m.getSession()).toEqual({ email: 'a@b.co', status: 'signed_in' })
   })
 
-  it('maps 429 to rate_limited and a network failure to offline', async () => {
+  it.each([
+    [apiError(400, 'invalid_credentials'), 'invalid_credentials'],
+    [apiError(400, 'email_not_confirmed'), 'email_not_confirmed'],
+    [apiError(429, 'over_request_rate_limit'), 'too_many_tries'],
+    [apiError(429, 'over_email_send_rate_limit'), 'rate_limited'],
+    [retryable(0), 'offline'],
+    [retryable(503), 'error'],
+    [apiError(500, 'unexpected_failure'), 'error'],
+  ])('maps %o to %s', async (error, reason) => {
     const m = await load()
-    fake.signInWithOtp.mockResolvedValueOnce({ data: {}, error: apiError(429, 'over_email_send_rate_limit') })
-    expect(await m.sendCode('a@b.co')).toEqual({ ok: false, reason: 'rate_limited' })
-    fake.signInWithOtp.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    expect(await m.sendCode('c@d.co')).toEqual({ ok: false, reason: 'offline' })
-    fake.signInWithOtp.mockResolvedValueOnce({
-      data: {},
-      error: Object.assign(new Error('fetch failed'), { name: 'AuthRetryableFetchError', status: 0 }),
-    })
-    expect(await m.sendCode('e@f.co')).toEqual({ ok: false, reason: 'offline' })
-    fake.signInWithOtp.mockResolvedValueOnce({ data: {}, error: apiError(500, 'unexpected_failure') })
-    expect(await m.sendCode('g@h.co')).toEqual({ ok: false, reason: 'error' })
-    fake.signInWithOtp.mockResolvedValueOnce({ data: {}, error: apiError(429, 'over_request_rate_limit') })
-    expect(await m.sendCode('i@j.co')).toEqual({ ok: false, reason: 'too_many_tries' })
-    fake.signInWithOtp.mockResolvedValueOnce({
-      data: {},
-      error: Object.assign(new Error('Service unavailable'), { name: 'AuthRetryableFetchError', status: 503 }),
-    })
-    expect(await m.sendCode('k@l.co')).toEqual({ ok: false, reason: 'error' })
+    fake.signInWithPassword.mockResolvedValueOnce({ data: { session: null }, error })
+    expect(await m.signIn('a@b.co', PASSWORD)).toEqual({ ok: false, reason })
   })
 
-  it('waits 60 s before sending another code to the same address', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(1_000_000)
+  it('maps a thrown network error to offline', async () => {
     const m = await load()
-    fake.signInWithOtp.mockResolvedValue({ data: {}, error: null })
-    expect(await m.sendCode('a@b.co')).toEqual({ ok: true })
-    vi.setSystemTime(1_030_000)
-    expect(await m.sendCode('a@b.co')).toEqual({ ok: false, reason: 'too_soon', retryIn: 30 })
-    vi.setSystemTime(1_061_000)
-    expect(await m.sendCode('a@b.co')).toEqual({ ok: true })
-    expect(fake.signInWithOtp).toHaveBeenCalledTimes(2)
-  })
-
-  it('keeps the code step for an hour, so an app restart returns to it', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(1_000_000)
-    let m = await load()
-    fake.signInWithOtp.mockResolvedValue({ data: {}, error: null })
-    await m.sendCode('a@b.co')
-    m = await load()
-    expect(m.pendingCode()).toEqual({ email: 'a@b.co', sentAt: 1_000_000 })
-    vi.setSystemTime(1_000_000 + 60 * 60_000 + 1)
-    expect(m.pendingCode()).toBeNull()
+    fake.signInWithPassword.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    expect(await m.signIn('a@b.co', PASSWORD)).toEqual({ ok: false, reason: 'offline' })
   })
 })
 
-describe('verifyCode', () => {
-  it('rejects a code that is not 6 to 10 digits without calling Supabase', async () => {
+describe('createAccount', () => {
+  it('checks the email and password length before calling Supabase', async () => {
     const m = await load()
-    expect(await m.verifyCode('a@b.co', '12345')).toEqual({ ok: false, reason: 'bad_code' })
-    expect(await m.verifyCode('a@b.co', '12345678901')).toEqual({ ok: false, reason: 'bad_code' })
-    expect(fake.verifyOtp).not.toHaveBeenCalled()
+    expect(await m.createAccount('a@b', PASSWORD)).toEqual({ ok: false, reason: 'invalid_email' })
+    expect(await m.createAccount('a@b.co', '1234567')).toEqual({ ok: false, reason: 'weak_password' })
+    expect(fake.signUp).not.toHaveBeenCalled()
   })
 
-  it('verifies a code and forgets the pending step', async () => {
+  it('asks for the email confirmation when Supabase returns no session', async () => {
     const m = await load()
-    fake.signInWithOtp.mockResolvedValue({ data: {}, error: null })
-    await m.sendCode('a@b.co')
-    fake.verifyOtp.mockResolvedValue({ data: { session: { user: { email: 'a@b.co' } } }, error: null })
-    expect(await m.verifyCode(' a@b.co ', ' 12345678 ')).toEqual({ ok: true })
-    expect(fake.verifyOtp).toHaveBeenCalledWith({ email: 'a@b.co', token: '12345678', type: 'email' })
-    expect(m.pendingCode()).toBeNull()
-  })
-
-  it('maps a wrong or expired code (403 otp_expired) to bad_code', async () => {
-    const m = await load()
-    fake.verifyOtp.mockResolvedValueOnce({ data: {}, error: apiError(403, 'otp_expired', 'Token has expired or is invalid') })
-    expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'bad_code' })
-    fake.verifyOtp.mockResolvedValueOnce({ data: {}, error: apiError(429, 'over_request_rate_limit') })
-    expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'too_many_tries' })
-    fake.verifyOtp.mockResolvedValueOnce({ data: {}, error: apiError(429, 'over_email_send_rate_limit') })
-    expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'rate_limited' })
-    fake.verifyOtp.mockResolvedValueOnce({
-      data: {},
-      error: Object.assign(new Error('Bad gateway'), { name: 'AuthRetryableFetchError', status: 502 }),
+    fake.signUp.mockResolvedValueOnce({ data: { user: { email: 'a@b.co' }, session: null }, error: null })
+    expect(await m.createAccount(' a@b.co ', PASSWORD)).toEqual({ ok: true, signedIn: false })
+    expect(fake.signUp).toHaveBeenCalledWith({
+      email: 'a@b.co',
+      password: PASSWORD,
+      options: { emailRedirectTo: 'https://noobcoder1209.github.io/gym-app/' },
     })
-    expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'error' })
-    fake.verifyOtp.mockRejectedValueOnce(new TypeError('Failed to fetch'))
-    expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'offline' })
-    fake.verifyOtp.mockResolvedValueOnce({ data: {}, error: apiError(500) })
-    expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'error' })
+    expect(m.getSession().status).toBe('signed_out')
+  })
+
+  it('is signed in at once when confirmations are off', async () => {
+    const m = await load()
+    fake.signUp.mockResolvedValueOnce({ data: { user: { email: 'a@b.co' }, session: { user: { email: 'a@b.co' } } }, error: null })
+    expect(await m.createAccount('a@b.co', PASSWORD)).toEqual({ ok: true, signedIn: true })
+    expect(m.getSession()).toEqual({ email: 'a@b.co', status: 'signed_in' })
+  })
+
+  it.each([
+    [apiError(422, 'weak_password'), 'weak_password'],
+    [apiError(422, 'user_already_exists'), 'user_exists'],
+    [apiError(422, 'email_exists'), 'user_exists'],
+    [apiError(403, 'signup_disabled'), 'signup_disabled'],
+    [apiError(429, 'over_email_send_rate_limit'), 'rate_limited'],
+    [apiError(429, 'over_request_rate_limit'), 'too_many_tries'],
+    [retryable(0), 'offline'],
+    [retryable(502), 'error'],
+  ])('maps %o to %s', async (error, reason) => {
+    const m = await load()
+    fake.signUp.mockResolvedValueOnce({ data: { user: null, session: null }, error })
+    expect(await m.createAccount('a@b.co', PASSWORD)).toEqual({ ok: false, reason })
   })
 })
 

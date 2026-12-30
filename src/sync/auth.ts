@@ -4,23 +4,28 @@ import { supabase } from './client'
 export type SessionStatus = 'off' | 'signed_out' | 'signed_in' | 'expired'
 export type Session = { email: string | null; status: SessionStatus }
 
-export type SendResult =
-  | { ok: true }
-  | { ok: false; reason: 'invalid_email' | 'rate_limited' | 'too_many_tries' | 'offline' | 'error' }
-  | { ok: false; reason: 'too_soon'; retryIn: number }
-export type VerifyResult =
-  | { ok: true }
-  | { ok: false; reason: 'bad_code' | 'rate_limited' | 'too_many_tries' | 'offline' | 'error' }
+export type AuthFailure =
+  | 'invalid_email'
+  | 'weak_password'
+  | 'invalid_credentials'
+  | 'email_not_confirmed'
+  | 'user_exists'
+  | 'signup_disabled'
+  | 'too_many_tries'
+  | 'rate_limited'
+  | 'offline'
+  | 'error'
+export type SignInResult = { ok: true } | { ok: false; reason: AuthFailure }
+/** `signedIn: false` means the account waits for its email confirmation. */
+export type CreateAccountResult = { ok: true; signedIn: boolean } | { ok: false; reason: AuthFailure }
 
 /** The email of the account this device was signed in to. Set on sign-in, cleared on sign-out. */
 const ACCOUNT_KEY = 'gym:sync-account'
-/** `{email, sentAt}` of the last code sent, so the code step survives iOS killing the app. */
-const PENDING_KEY = 'gym:sync-pending-code'
-const PENDING_FOR_MS = 60 * 60_000
-const RESEND_AFTER_MS = 60_000
+/** Where the confirmation link in the sign-up email lands. It only confirms; the app signs in. */
+const SITE_URL = 'https://noobcoder1209.github.io/gym-app/'
+export const MIN_PASSWORD = 8
 
 const EMAIL = /.+@.+\..+/
-const CODE = /^\d{6,10}$/
 
 function read<T>(key: string): T | null {
   try {
@@ -36,7 +41,7 @@ function write(key: string, value: unknown): void {
     if (value === null) localStorage.removeItem(key)
     else localStorage.setItem(key, JSON.stringify(value))
   } catch {
-    // Private mode or storage full: the code step just won't survive a restart.
+    // Private mode or storage full: the device just won't remember it was signed in.
   }
 }
 
@@ -50,10 +55,35 @@ function isOffline(e: unknown): boolean {
   return err.status === 0
 }
 
-/** Too many emails (the hourly sender limit) vs too many requests (tries) in a short time. */
-function rateLimit(e: ErrorLike): 'rate_limited' | 'too_many_tries' | null {
-  if (e.code === 'over_request_rate_limit') return 'too_many_tries'
-  if (e.code === 'over_email_send_rate_limit' || e.status === 429) return 'rate_limited'
+/** Maps a Supabase Auth error on its `code` and `status`, never on the English message. */
+function failure(e: unknown): AuthFailure {
+  if (isOffline(e)) return 'offline'
+  const { code, status } = (e ?? {}) as ErrorLike
+  switch (code) {
+    case 'invalid_credentials':
+      return 'invalid_credentials'
+    case 'email_not_confirmed':
+      return 'email_not_confirmed'
+    case 'weak_password':
+      return 'weak_password'
+    case 'user_already_exists':
+    case 'email_exists':
+      return 'user_exists'
+    case 'signup_disabled':
+      return 'signup_disabled'
+    case 'over_request_rate_limit':
+      return 'too_many_tries'
+    case 'over_email_send_rate_limit':
+      return 'rate_limited'
+  }
+  if (status === 429) return 'too_many_tries'
+  return 'error'
+}
+
+/** Client-side checks before any request. */
+function checkInput(email: string, password: string): AuthFailure | null {
+  if (!EMAIL.test(email)) return 'invalid_email'
+  if (password.length < MIN_PASSWORD) return 'weak_password'
   return null
 }
 
@@ -123,62 +153,42 @@ export function useSession(): Session {
 
 // Sign-in ------------------------------------------------------------------------------------
 
-/** The code step in progress, if a code was sent to this device in the last hour. */
-export function pendingCode(now: number = Date.now()): { email: string; sentAt: number } | null {
-  const p = read<{ email: string; sentAt: number }>(PENDING_KEY)
-  if (!p || now - p.sentAt > PENDING_FOR_MS) return null
-  return p
-}
-
-export function clearPendingCode(): void {
-  write(PENDING_KEY, null)
-}
-
-/** Emails a sign-in code. Never re-sends by itself; the same address must wait 60 s. */
-export async function sendCode(rawEmail: string): Promise<SendResult> {
+/** Signs in with email and password (once per device; the session then refreshes by itself). */
+export async function signIn(rawEmail: string, password: string): Promise<SignInResult> {
   const email = rawEmail.trim()
-  if (!EMAIL.test(email)) return { ok: false, reason: 'invalid_email' }
-  if (!supabase) return { ok: false, reason: 'error' }
-  const now = Date.now()
-  const pending = pendingCode(now)
-  if (pending && pending.email === email && now - pending.sentAt < RESEND_AFTER_MS) {
-    return { ok: false, reason: 'too_soon', retryIn: Math.ceil((RESEND_AFTER_MS - (now - pending.sentAt)) / 1000) }
-  }
-  try {
-    // shouldCreateUser is needed for the very first sign-in; lock sign-ups in the dashboard after.
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } })
-    if (error) {
-      if (isOffline(error)) return { ok: false, reason: 'offline' }
-      return { ok: false, reason: rateLimit(error) ?? 'error' }
-    }
-  } catch (e) {
-    return { ok: false, reason: isOffline(e) ? 'offline' : 'error' }
-  }
-  write(PENDING_KEY, { email, sentAt: now })
-  return { ok: true }
-}
-
-/** Signs in with the emailed code (6 to 10 digits). */
-export async function verifyCode(rawEmail: string, rawCode: string): Promise<VerifyResult> {
-  const email = rawEmail.trim()
-  const code = rawCode.replace(/\s/g, '')
-  if (!CODE.test(code)) return { ok: false, reason: 'bad_code' }
+  const bad = checkInput(email, password)
+  if (bad) return { ok: false, reason: bad }
   if (!supabase) return { ok: false, reason: 'error' }
   try {
-    const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' })
-    if (error) {
-      if (isOffline(error)) return { ok: false, reason: 'offline' }
-      const limited = rateLimit(error)
-      if (limited) return { ok: false, reason: limited }
-      // Supabase answers 403 otp_expired for both a wrong and an expired code.
-      if (error.status === 403 || error.code === 'otp_expired') return { ok: false, reason: 'bad_code' }
-      return { ok: false, reason: 'error' }
-    }
-    clearPendingCode()
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) return { ok: false, reason: failure(error) }
     signedIn(data.session?.user?.email ?? email)
     return { ok: true }
   } catch (e) {
-    return { ok: false, reason: isOffline(e) ? 'offline' : 'error' }
+    return { ok: false, reason: failure(e) }
+  }
+}
+
+/**
+ * Creates the owner's account. With "Confirm email" on, Supabase emails a link and returns no
+ * session: the link (it may open in Safari) only confirms the account, then the owner signs in
+ * here. With confirmations off, the owner is signed in at once.
+ */
+export async function createAccount(rawEmail: string, password: string): Promise<CreateAccountResult> {
+  const email = rawEmail.trim()
+  const bad = checkInput(email, password)
+  if (bad) return { ok: false, reason: bad }
+  if (!supabase) return { ok: false, reason: 'error' }
+  try {
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: SITE_URL } })
+    if (error) return { ok: false, reason: failure(error) }
+    if (data.session) {
+      signedIn(data.session.user?.email ?? email)
+      return { ok: true, signedIn: true }
+    }
+    return { ok: true, signedIn: false }
+  } catch (e) {
+    return { ok: false, reason: failure(e) }
   }
 }
 
@@ -193,7 +203,6 @@ export function onSignOut(hook: () => Promise<void> | void): () => void {
 /** Signs this device out. The local data stays. */
 export async function signOut(): Promise<void> {
   write(ACCOUNT_KEY, null)
-  clearPendingCode()
   signingOut = true
   try {
     if (supabase) await supabase.auth.signOut({ scope: 'local' })

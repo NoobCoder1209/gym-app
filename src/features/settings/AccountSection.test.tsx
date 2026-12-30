@@ -7,37 +7,28 @@ import { resetDb } from '../../test/db'
 import { AccountSection } from './AccountSection'
 
 let session: Session = { email: null, status: 'signed_out' }
-let pending: { email: string; sentAt: number } | null = null
 
 const auth = vi.hoisted(() => ({
-  sendCode: vi.fn(),
-  verifyCode: vi.fn(),
+  signIn: vi.fn(),
+  createAccount: vi.fn(),
   signOut: vi.fn(async () => {}),
 }))
 const engine = vi.hoisted(() => ({ syncNow: vi.fn() }))
 
-vi.mock('../../sync/auth', () => ({
-  useSession: () => session,
-  pendingCode: () => pending,
-  clearPendingCode: () => {
-    pending = null
-  },
-  ...auth,
-}))
+vi.mock('../../sync/auth', () => ({ useSession: () => session, MIN_PASSWORD: 8, ...auth }))
 vi.mock('../../sync/engine', () => engine)
 
 beforeEach(async () => {
   await resetDb()
   session = { email: null, status: 'signed_out' }
-  pending = null
   vi.clearAllMocks()
 })
 
-async function sendCodeFor(user: ReturnType<typeof userEvent.setup>, email = 'a@b.co') {
-  auth.sendCode.mockResolvedValueOnce({ ok: true })
+type User = ReturnType<typeof userEvent.setup>
+
+async function fill(user: User, email = 'a@b.co', password = 'correct horse') {
   await user.type(screen.getByLabelText('Email'), email)
-  await user.click(screen.getByRole('button', { name: 'Send code' }))
-  return screen.findByLabelText('Code')
+  await user.type(screen.getByLabelText('Password'), password)
 }
 
 describe('AccountSection', () => {
@@ -48,52 +39,88 @@ describe('AccountSection', () => {
     expect(screen.queryByLabelText('Email')).not.toBeInTheDocument()
   })
 
-  it('signs in with an emailed code', async () => {
+  it('signs in with email and password', async () => {
     const user = userEvent.setup()
     render(<AccountSection />)
-    const code = await sendCodeFor(user)
-    expect(auth.sendCode).toHaveBeenCalledWith('a@b.co')
-    expect(screen.getByText(/Check your email/)).toBeInTheDocument()
-    expect(code).toHaveAttribute('inputMode', 'numeric')
-    expect(code).toHaveAttribute('autocomplete', 'one-time-code')
-    auth.verifyCode.mockResolvedValueOnce({ ok: true })
-    await user.type(code, '12345678')
+    const email = screen.getByLabelText('Email')
+    const password = screen.getByLabelText('Password')
+    expect(email).toHaveAttribute('autocomplete', 'username')
+    expect(email).toHaveAttribute('inputMode', 'email')
+    expect(password).toHaveAttribute('autocomplete', 'current-password')
+    expect(password).toHaveAttribute('type', 'password')
+    expect(screen.getByText('Forgot it? Reset it from the Supabase dashboard.')).toBeInTheDocument()
+
+    auth.signIn.mockResolvedValueOnce({ ok: true })
+    await fill(user)
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(auth.verifyCode).toHaveBeenCalledWith('a@b.co', '12345678')
+    expect(auth.signIn).toHaveBeenCalledWith('a@b.co', 'correct horse')
+  })
+
+  it('shows and hides the password', async () => {
+    const user = userEvent.setup()
+    render(<AccountSection />)
+    await user.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'text')
+    await user.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
   })
 
   it.each([
-    ['bad_code', "That code didn't work or has expired. Check the latest email or send a new one."],
+    ['invalid_credentials', 'Wrong email or password.'],
+    ['email_not_confirmed', 'Confirm your email first: tap the link in the email from Supabase, then sign in here.'],
+    ['too_many_tries', 'Too many tries. Wait a few minutes.'],
     ['rate_limited', 'Too many emails sent. Try again in an hour.'],
     ['offline', "No connection. Try again when you're online."],
-    ['too_many_tries', 'Too many tries. Wait a few minutes.'],
-  ])('shows the %s error for a code', async (reason, text) => {
+    ['invalid_email', 'Enter a valid email address.'],
+    ['weak_password', 'Use at least 8 characters.'],
+    ['error', "Couldn't sign in. Try again in a moment."],
+  ])('shows the %s error when signing in', async (reason, text) => {
     const user = userEvent.setup()
     render(<AccountSection />)
-    const code = await sendCodeFor(user)
-    auth.verifyCode.mockResolvedValueOnce({ ok: false, reason })
-    await user.type(code, '123456')
+    auth.signIn.mockResolvedValueOnce({ ok: false, reason })
+    await fill(user)
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(await screen.findByText(text)).toBeInTheDocument()
   })
 
-  it('shows send errors', async () => {
+  it('creates an account and asks to confirm the email', async () => {
     const user = userEvent.setup()
     render(<AccountSection />)
-    auth.sendCode.mockResolvedValueOnce({ ok: false, reason: 'rate_limited' })
-    await user.type(screen.getByLabelText('Email'), 'a@b.co')
-    await user.click(screen.getByRole('button', { name: 'Send code' }))
-    expect(await screen.findByText('Too many emails sent. Try again in an hour.')).toBeInTheDocument()
-    auth.sendCode.mockResolvedValueOnce({ ok: false, reason: 'invalid_email' })
-    await user.click(screen.getByRole('button', { name: 'Send code' }))
-    expect(await screen.findByText('Enter a valid email address.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'new-password')
+    auth.createAccount.mockResolvedValueOnce({ ok: true, signedIn: false })
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(auth.createAccount).toHaveBeenCalledWith('a@b.co', 'correct horse')
+    expect(
+      await screen.findByText('Check your email and tap the confirmation link, then come back here and sign in.'),
+    ).toBeInTheDocument()
+    // Back to signing in, with the email kept.
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Email')).toHaveValue('a@b.co')
   })
 
-  it('returns to the code step after the app was closed', () => {
-    pending = { email: 'a@b.co', sentAt: Date.now() - 5 * 60_000 }
+  it.each([
+    ['user_exists', 'That email already has an account. Sign in instead.'],
+    ['signup_disabled', 'New accounts are turned off for this app.'],
+    ['weak_password', 'Use at least 8 characters.'],
+    ['rate_limited', 'Too many emails sent. Try again in an hour.'],
+  ])('shows the %s error when creating an account', async (reason, text) => {
+    const user = userEvent.setup()
     render(<AccountSection />)
-    expect(screen.getByLabelText('Code')).toBeInTheDocument()
-    expect(screen.getByText(/a@b\.co/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    auth.createAccount.mockResolvedValueOnce({ ok: false, reason })
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    expect(await screen.findByText(text)).toBeInTheDocument()
+  })
+
+  it('switches back from creating an account to signing in', async () => {
+    const user = userEvent.setup()
+    render(<AccountSection />)
+    await user.click(screen.getByRole('button', { name: 'Create account' }))
+    await user.click(screen.getByRole('button', { name: 'I have an account' }))
+    expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'current-password')
   })
 
   it('shows the account, the last sync and syncs on request', async () => {
@@ -139,5 +166,6 @@ describe('AccountSection', () => {
     render(<AccountSection />)
     expect(screen.getByText('Sign in again to keep syncing')).toBeInTheDocument()
     expect(screen.getByLabelText('Email')).toHaveValue('a@b.c')
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
   })
 })

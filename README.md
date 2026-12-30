@@ -29,7 +29,7 @@ Every push to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`.
 
 ## Sync (Supabase)
 
-Sign in once per device with a 6-digit code from an email; foods, meals, day types and days then
+Sign in once per device with your email and password; foods, meals, day types and days then
 sync in the background through a free Supabase project. Without a project the app works exactly the
 same, just on one device, and Settings says "Sync isn't set up in this build."
 

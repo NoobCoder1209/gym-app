@@ -1,24 +1,19 @@
 import { useEffect, useState } from 'react'
 import { db } from '../../db/db'
-import { clearPendingCode, pendingCode, sendCode, signOut, useSession, verifyCode, type SendResult, type VerifyResult } from '../../sync/auth'
+import { createAccount, MIN_PASSWORD, signIn, signOut, useSession, type AuthFailure } from '../../sync/auth'
 import { syncNow, type SyncResult } from '../../sync/engine'
 import { Button, ConfirmSheet, Group, TextField } from '../shared/ui'
 import { syncedAgo } from './syncedAgo'
 
-const SEND_ERRORS: Record<Exclude<SendResult, { ok: true }>['reason'], string> = {
+const AUTH_ERRORS: Record<AuthFailure, string> = {
   invalid_email: 'Enter a valid email address.',
-  rate_limited: 'Too many emails sent. Try again in an hour.',
+  weak_password: `Use at least ${MIN_PASSWORD} characters.`,
+  invalid_credentials: 'Wrong email or password.',
+  email_not_confirmed: 'Confirm your email first: tap the link in the email from Supabase, then sign in here.',
+  user_exists: 'That email already has an account. Sign in instead.',
+  signup_disabled: 'New accounts are turned off for this app.',
   too_many_tries: 'Too many tries. Wait a few minutes.',
-  offline: "No connection. Try again when you're online.",
-  error: "Couldn't send the code. Try again in a moment.",
-  too_soon: 'A code was just sent. Wait a minute before asking for another.',
-}
-
-const VERIFY_ERRORS: Record<Exclude<VerifyResult, { ok: true }>['reason'], string> = {
-  // Supabase can't tell a wrong code from an expired one, so one message covers both.
-  bad_code: "That code didn't work or has expired. Check the latest email or send a new one.",
   rate_limited: 'Too many emails sent. Try again in an hour.',
-  too_many_tries: 'Too many tries. Wait a few minutes.',
   offline: "No connection. Try again when you're online.",
   error: "Couldn't sign in. Try again in a moment.",
 }
@@ -54,101 +49,99 @@ function useLastSynced(refresh: number): number | null | undefined {
 }
 
 function SignIn({ prefill, expired }: { prefill: string; expired: boolean }) {
-  const [email, setEmail] = useState(() => pendingCode()?.email ?? prefill)
-  const [step, setStep] = useState<'email' | 'code'>(() => (pendingCode() ? 'code' : 'email'))
-  const [code, setCode] = useState('')
+  const [mode, setMode] = useState<'sign_in' | 'create'>('sign_in')
+  const [email, setEmail] = useState(prefill)
+  const [password, setPassword] = useState('')
+  const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const creating = mode === 'create'
 
-  async function send() {
+  async function submit() {
     setBusy(true)
     setError(null)
-    const r = await sendCode(email)
-    setBusy(false)
-    if (r.ok) {
-      setStep('code')
-      setCode('')
-    } else if (r.reason === 'too_soon') {
-      setStep('code')
-      setError(`A code was just sent. You can ask for another in ${r.retryIn} s.`)
-    } else {
-      setError(SEND_ERRORS[r.reason])
+    setNotice(null)
+    if (creating) {
+      const r = await createAccount(email, password)
+      setBusy(false)
+      if (!r.ok) return setError(AUTH_ERRORS[r.reason])
+      if (!r.signedIn) {
+        // The link in the email only confirms the account; signing in happens here.
+        setMode('sign_in')
+        setPassword('')
+        setNotice('Check your email and tap the confirmation link, then come back here and sign in.')
+      }
+      return
     }
-  }
-
-  async function verify() {
-    setBusy(true)
-    setError(null)
-    const r = await verifyCode(email, code)
+    const r = await signIn(email, password)
     setBusy(false)
-    if (!r.ok) setError(VERIFY_ERRORS[r.reason])
+    if (!r.ok) setError(AUTH_ERRORS[r.reason])
   }
 
   return (
     <div className="py-3">
       {expired && <p className="mb-3 text-[14px] font-semibold text-warn">Sign in again to keep syncing</p>}
-      {step === 'email' ? (
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void send()
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit()
+        }}
+      >
+        <p className="text-[13px] text-muted">
+          {creating
+            ? 'Create the account once. Then sign in on each of your devices with the same email and password.'
+            : 'Sign in to keep your data on every device. Once per device.'}
+        </p>
+        <TextField
+          label="Email"
+          type="email"
+          inputMode="email"
+          autoComplete="username"
+          autoCapitalize="none"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <div className="flex items-end gap-2">
+          <TextField
+            label="Password"
+            className="min-w-0 flex-1"
+            type={show ? 'text' : 'password'}
+            autoComplete={creating ? 'new-password' : 'current-password'}
+            autoCapitalize="none"
+            hint={creating ? `At least ${MIN_PASSWORD} characters.` : undefined}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+          <button
+            type="button"
+            aria-label={show ? 'Hide password' : 'Show password'}
+            onClick={() => setShow((v) => !v)}
+            className={`min-h-11 shrink-0 rounded-xl px-3 text-[13px] font-semibold text-accent ${creating ? 'mb-6' : ''}`}
+          >
+            {show ? 'Hide' : 'Show'}
+          </button>
+        </div>
+        <Button type="submit" disabled={busy || !email.trim() || !password}>
+          {creating ? 'Create account' : 'Sign in'}
+        </Button>
+        <Button
+          variant="ghost"
+          onClick={() => {
+            setMode(creating ? 'sign_in' : 'create')
+            setError(null)
+            setNotice(null)
           }}
         >
-          <p className="text-[13px] text-muted">
-            Sign in to keep your data on every device. We email you a code; there's no password.
-          </p>
-          <TextField
-            label="Email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-          <Button type="submit" disabled={busy || !email.trim()}>
-            Send code
-          </Button>
-        </form>
-      ) : (
-        <form
-          className="flex flex-col gap-3"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void verify()
-          }}
-        >
-          <p className="text-[13px] text-muted">
-            Check your email: we sent a code to <b className="text-text">{email}</b>. It can take a minute to arrive.
-          </p>
-          <TextField
-            label="Code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            maxLength={10}
-            value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
-          />
-          <Button type="submit" disabled={busy || code.length < 6}>
-            Sign in
-          </Button>
-          <div className="flex gap-2">
-            <Button variant="secondary" className="flex-1" disabled={busy} onClick={() => void send()}>
-              Send a new code
-            </Button>
-            <Button
-              variant="ghost"
-              className="flex-1"
-              onClick={() => {
-                clearPendingCode()
-                setStep('email')
-                setError(null)
-              }}
-            >
-              Use another email
-            </Button>
-          </div>
-        </form>
+          {creating ? 'I have an account' : 'Create account'}
+        </Button>
+        {!creating && <p className="text-[12px] text-muted">Forgot it? Reset it from the Supabase dashboard.</p>}
+      </form>
+      {notice && (
+        <p role="status" className="mt-3 text-[13px] text-text">
+          {notice}
+        </p>
       )}
       {error && (
         <p role="alert" className="mt-3 text-[13px] text-warn">
@@ -210,7 +203,7 @@ function SignedIn({ email }: { email: string | null }) {
   )
 }
 
-/** Settings › Account: sign in with an emailed code, sync status, sign out. */
+/** Settings › Account: sign in or create the account (email and password), sync status, sign out. */
 export function AccountSection() {
   const session = useSession()
   return (
