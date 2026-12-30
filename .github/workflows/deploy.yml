@@ -24,8 +24,15 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Only deploy the current main
+        run: |
+          git fetch -q origin main
+          [ "$(git rev-parse origin/main)" = "$GITHUB_SHA" ] || { echo "Not the head of main, refusing to deploy an older commit"; exit 1; }
       - id: version
-        run: echo "version=$(node scripts/next-version.mjs)" >> "$GITHUB_OUTPUT"
+        run: |
+          v=$(node scripts/next-version.mjs)
+          [[ "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version '$v'"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm run build
         env:
           APP_VERSION: ${{ steps.version.outputs.version }}
@@ -61,7 +68,9 @@ jobs:
         env:
           VERSION: ${{ needs.build.outputs.version }}
         run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version '$VERSION'"; exit 1; }
           if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            [ "$(git rev-list -n1 "$VERSION")" = "$GITHUB_SHA" ] || { echo "$VERSION already points at another commit"; exit 1; }
             echo "$VERSION already tagged"
             exit 0
           fi

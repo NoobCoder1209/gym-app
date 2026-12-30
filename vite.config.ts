@@ -5,18 +5,17 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
-/** Short commit of the build: CI's GITHUB_SHA, else the local checkout, else "dev". */
 /**
  * Semantic version shown in Settings. The deploy workflow passes APP_VERSION (the next vX.Y.Z,
- * see scripts/next-version.mjs). Local builds show the latest tag plus "-dev".
+ * see scripts/next-version.mjs). Local builds show the latest tag plus "+dev".
  */
 function appVersion(): string {
   if (process.env.APP_VERSION) return process.env.APP_VERSION
   try {
-    const tag = execSync('git describe --tags --abbrev=0 --match "v[0-9]*"', { stdio: ['ignore', 'pipe', 'ignore'] })
+    const tag = execSync('git describe --tags --abbrev=0 --match "v[0-9]*.[0-9]*.[0-9]*"', { stdio: ['ignore', 'pipe', 'ignore'] })
       .toString()
       .trim()
-    return tag ? `${tag}-dev` : 'dev'
+    return tag ? `${tag}+dev` : 'dev'
   } catch {
     return 'dev'
   }

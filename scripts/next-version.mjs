@@ -7,7 +7,7 @@ const sh = (cmd) => execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] }).toStr
 
 let last = null
 try {
-  last = sh('git describe --tags --abbrev=0 --match "v[0-9]*"')
+  last = sh('git describe --tags --abbrev=0 --match "v[0-9]*.[0-9]*.[0-9]*"')
 } catch {
   last = null
 }
