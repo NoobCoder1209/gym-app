@@ -48,7 +48,13 @@ export function buildDayLog(
   foods: Map<string, Food>,
   session?: TrainingSession | null,
 ): DayLog {
-  const log: DayLog = { date, dayType: dayType.id, entries: plannedEntries(dayType, meals, foods), updatedAt: Date.now() }
+  const log: DayLog = {
+    date,
+    dayType: dayType.id,
+    entries: plannedEntries(dayType, meals, foods),
+    updatedAt: Date.now(),
+    targets: { ...dayType.targets },
+  }
   if (session) log.session = snapshotSession(session)
   return log
 }
@@ -118,7 +124,7 @@ export function switchDayType(
   meals: Meal[],
   foods: Map<string, Food>,
 ): DayLog {
-  const next: DayLog = { ...log, dayType: dayType.id }
+  const next: DayLog = { ...log, dayType: dayType.id, targets: { ...dayType.targets } }
   // A rest day has no session, unless the owner already started it (then the ticks stay).
   if (dayType.id === 'rest' && next.session && !next.session.exercises.some((e) => e.done)) delete next.session
   if (!swapMeals) return next

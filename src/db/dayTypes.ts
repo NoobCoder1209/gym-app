@@ -1,6 +1,7 @@
 import { DEFAULT_TARGETS } from '../core/defaults'
 import type { DayType, DayTypeId } from '../core/types'
 import { db } from './db'
+import { followTodayTargets } from './followToday'
 import { stamp } from './stamp'
 
 export { DEFAULT_TARGETS } from '../core/defaults'
@@ -20,9 +21,16 @@ export const dayTypesRepo = {
     })
   },
 
+  /**
+   * Saves an edit. Today's log takes the new targets in the same transaction
+   * (`followTodayTargets`): a touched day as a real edit with a new stamp; an untouched one keeps
+   * its stored stamp, which is 0 for a day the app built but may be a real stamp (from a sync or a
+   * restore), and stays untouched. Same targets (only the meals changed): today is not written.
+   */
   async put(d: DayType): Promise<void> {
-    await db.transaction('rw', db.dayTypes, async () => {
+    await db.transaction('rw', [db.dayTypes, db.dayLogs], async () => {
       await db.dayTypes.put({ ...d, updatedAt: stamp(await db.dayTypes.get(d.id)) })
+      await followTodayTargets(d)
     })
   },
 }

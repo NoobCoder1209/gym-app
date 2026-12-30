@@ -1,5 +1,6 @@
 import type { DayLog, DayType, Food, Meal, TrainingSession, WeekSchedule } from '../core/types'
 import { serverSnapshot } from '../sync/snapshot'
+import { followTodayTargets } from './followToday'
 import type { SyncRecord } from '../sync/records'
 import { RemoteError } from '../sync/remote'
 import { db } from './db'
@@ -183,6 +184,8 @@ export async function restoreBackup(b: Backup, { serverRecords = serverSnapshot 
       ...(hasTraining ? [db.sessions.bulkPut(sessions)] : []),
       ...(schedule ? [db.schedule.put(schedule)] : []),
     ])
+    // Today follows the restored day types' targets, as after an edit.
+    for (const d of dayTypes) await followTodayTargets(d)
   })
 }
 

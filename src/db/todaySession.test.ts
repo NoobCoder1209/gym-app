@@ -45,3 +45,16 @@ describe('applySession', () => {
     expect(await db.dayLogs.get('2026-12-30')).toBeUndefined()
   })
 })
+
+describe('applySession and the targets snapshot', () => {
+  it('a stored day switched to a session takes the training targets, and rest the rest ones', async () => {
+    const { foods, meals } = await seedDays()
+    await db.dayLogs.put(buildDayLog('2026-12-30', await dayTypesRepo.get('rest'), meals, foods))
+    const session = { id: 's', name: 'Back', exercises: [], updatedAt: 1 }
+    await db.sessions.put(session)
+    await applySession('2026-12-30', 's')
+    expect((await db.dayLogs.get('2026-12-30'))?.targets).toEqual((await dayTypesRepo.get('training')).targets)
+    await applySession('2026-12-30', null)
+    expect((await db.dayLogs.get('2026-12-30'))?.targets).toEqual((await dayTypesRepo.get('rest')).targets)
+  })
+})

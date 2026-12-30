@@ -122,7 +122,7 @@ function Form({
     setStatus('saving')
     const { kcalManual: _old, ...rest } = dayType
     void _old
-    const saved = await db.transaction('rw', db.dayTypes, async () => {
+    const saved = await db.transaction('rw', [db.dayTypes, db.dayLogs], async () => {
       // Never save over a newer copy than the one this editor opened (or last saved).
       const stored = await db.dayTypes.get(dayType.id)
       if (stored && stored.updatedAt !== base.current) return false

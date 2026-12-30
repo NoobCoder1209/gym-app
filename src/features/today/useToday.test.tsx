@@ -261,3 +261,30 @@ describe('useToday and the weekly schedule', () => {
     expect(stored?.session?.exercises[0].done).toBe(true)
   })
 })
+
+describe('useToday and the targets snapshot', () => {
+  it('a targets-only remote change survives a toggle commit', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 30, 9, 0))
+    await seedBreakfast()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.entries).toHaveLength(1))
+    const local = result.current.log!
+    // Another device changed only the snapshot (no event yet: still in flight).
+    await db.dayLogs.put({ ...local, targets: { ...local.targets!, kcal: 3000 }, touched: true, updatedAt: Date.now() + 1000 })
+    await act(() => result.current.actions.toggle(local.entries[0].id))
+    const stored = await dayLogsRepo.get(local.date)
+    expect(stored?.entries[0].ticked).toBe(true)
+    expect(stored?.targets?.kcal).toBe(3000)
+  })
+
+  it('an untouched today picks up targets edited since it was built', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 30, 9, 0))
+    const t = (await dayTypesRepo.get('training')).targets
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0, targets: { ...t, kcal: 1000 } })
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.targets).toEqual(t))
+    expect(await dayLogsRepo.get('2026-12-30')).toMatchObject({ updatedAt: 0, targets: t })
+  })
+})
