@@ -177,6 +177,8 @@ export function SchedulePage() {
                   if (localDate() === todayToast.date) {
                     await applySession(todayToast.date, todayToast.sessionId)
                     setAnnounce(`Today is now ${todayToast.name}`)
+                  } else {
+                    setAnnounce('That offer was for yesterday, so nothing changed')
                   }
                   setTodayToast(null)
                 }}

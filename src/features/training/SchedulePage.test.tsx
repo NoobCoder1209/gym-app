@@ -202,4 +202,3 @@ describe('SchedulePage', () => {
     expect(await dayLogsRepo.get('2026-12-30')).toEqual(before)
   })
 })
-
