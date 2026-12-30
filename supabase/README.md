@@ -79,6 +79,12 @@ And the keep-alive must answer `1`:
 curl -sS -X POST "$URL/rest/v1/rpc/ping" -H "apikey: $ANON" -H "Content-Type: application/json" -d '{}'
 ```
 
+And to check the rules inside the database (newer wins, an equal time keeps the server copy,
+one user can't see another's rows): open **SQL editor → New query**, paste
+[`tests/smoke.sql`](tests/smoke.sql) and run it. It works in a transaction that is rolled back, so
+it leaves nothing behind. The result is one row, `smoke test passed`, or an error naming the check
+that failed.
+
 ## Limits worth knowing
 
 - **Emails.** The built-in sender allows only a few emails per hour (about 2). Signing in on the

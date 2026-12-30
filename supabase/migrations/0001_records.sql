@@ -32,7 +32,9 @@ drop policy if exists "own rows: update" on public.records;
 create policy "own rows: update" on public.records
   for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
-revoke all on public.records from public, anon;
+-- Start from nothing (Supabase grants table rights to anon and authenticated by default), then
+-- give the signed-in role exactly what the app needs. No delete: deletes are soft.
+revoke all on public.records from public, anon, authenticated;
 grant select, insert, update on public.records to authenticated;
 
 -- 3. server_updated_at is always the server's clock, also for a direct PATCH, so no write can
