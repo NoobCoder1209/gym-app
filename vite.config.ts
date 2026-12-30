@@ -46,6 +46,8 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        // Test pages under /spike/ are plain pages, never the app shell.
+        navigateFallbackDenylist: [/\/spike\//],
         // The label reader is not precached: the worker and the core download on first use and
         // are then served by this route, so later reads work offline. A version change makes new
         // URLs, and maxEntries drops the old files. The language data (bul, eng) is not cached
