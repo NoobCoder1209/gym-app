@@ -109,7 +109,7 @@ describe('DayPage', () => {
     expect(await screen.findByText("That day hasn't happened yet.")).toBeInTheDocument()
   })
 
-  it('a day with no log, or a deleted one, has nothing logged', async () => {
+  it('a day with no log has nothing logged, and Back still returns to that day', async () => {
     renderAt('2026-12-12')
     expect(await screen.findByText('Nothing logged on this day.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Calendar/ })).toHaveAttribute('href', '/calendar?m=2026-12&d=2026-12-12')

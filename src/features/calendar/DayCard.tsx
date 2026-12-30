@@ -45,7 +45,7 @@ export function DayCard({ summary, onOpen }: { summary: DaySummary; onOpen: () =
                   <span key={f.key} className="block">
                     <b className="block text-[15px] font-bold text-text tabular-nums">{formatInt(summary.eaten[f.key])}</b>{' '}
                     <span className="block">
-                      of {formatInt(targets[f.key])}
+                      of <b className="font-bold text-secondary">{formatInt(targets[f.key])}</b>
                       {f.unit === 'kcal' ? '' : ' g'}
                     </span>{' '}
                     <span className="block">{f.label}</span>

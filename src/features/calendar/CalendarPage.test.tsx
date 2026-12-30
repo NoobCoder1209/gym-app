@@ -1,9 +1,10 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DayLog, LogEntry, LoggedSession, Nutrients } from '../../core/types'
 import { db } from '../../db/db'
+import { dayLogsRepo } from '../../db/dayLogs'
 import { dayTypesRepo } from '../../db/dayTypes'
 import { applyRemote } from '../../sync/records'
 import { resetDb } from '../../test/db'
@@ -122,6 +123,7 @@ describe('CalendarPage month grid', () => {
     expect(within(card()).getByText('Back · 6 of 6 done')).toBeInTheDocument()
     expect(figure('2,380 of 2,450 kcal')).toBeInTheDocument()
     expect(figure('164 of 160 g protein')).toBeInTheDocument()
+    expect(within(card()).getByText('160', { selector: 'b' })).toBeInTheDocument()
     expect(figure('271 of 280 g carbs')).toBeInTheDocument()
     expect(figure('66 of 70 g fat')).toBeInTheDocument()
     expect(within(card()).queryByText(/fibre/)).not.toBeInTheDocument()
@@ -181,8 +183,71 @@ describe('CalendarPage month grid', () => {
 describe('CalendarPage months', () => {
   it('› stops at the current month, and future days are disabled', async () => {
     renderAt()
-    expect(await screen.findByRole('button', { name: 'Next month' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Next month' })).toHaveAttribute('aria-disabled', 'true')
     expect(await cell('31 December, upcoming')).toBeDisabled()
+  })
+
+  it('› onto the current month keeps focus on it, and does nothing more', async () => {
+    const user = userEvent.setup()
+    renderAt('/calendar?m=2026-11')
+    const next = await screen.findByRole('button', { name: 'Next month' })
+    await user.click(next)
+    expect(await screen.findByText('December 2026')).toBeInTheDocument()
+    expect(next).toHaveFocus()
+    expect(next).toHaveAttribute('aria-disabled', 'true')
+    await user.click(next)
+    expect(screen.getByTestId('where')).toHaveTextContent('/calendar?m=2026-12')
+  })
+
+  it('the grid is a group named after the month', async () => {
+    renderAt()
+    await cell(/^29 December/)
+    const grid = screen.getByRole('group', { name: 'December 2026' })
+    expect(within(grid).getAllByRole('button')).toHaveLength(31)
+  })
+
+  it('while the next month loads, the grid keeps its shape with blank cells', async () => {
+    const user = userEvent.setup()
+    renderAt()
+    await cell(/^29 December/)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const real = dayLogsRepo.range.bind(dayLogsRepo)
+    const spy = vi.spyOn(dayLogsRepo, 'range').mockImplementation(async (a, b) => {
+      await gate
+      return real(a, b)
+    })
+    await user.click(screen.getByRole('button', { name: 'Previous month' }))
+    const grid = await screen.findByRole('group', { name: 'November 2026' })
+    expect(within(grid).getAllByTestId('loading-cell')).toHaveLength(30)
+    release()
+    expect(await cell(/^20 November/)).toBeInTheDocument()
+    expect(within(grid).queryAllByTestId('loading-cell')).toHaveLength(0)
+    spy.mockRestore()
+  })
+
+  it('drops a day from the URL that can never be selected', async () => {
+    renderAt('/calendar?m=2026-12&d=2027-03-01')
+    expect(await cell(/^30 December/)).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/calendar\?m=2026-12$/)
+  })
+
+  it('drops a day that is not a date', async () => {
+    renderAt('/calendar?m=2026-11&d=2026-02-31')
+    await cell(/^20 November/)
+    expect(screen.getByTestId('where')).toHaveTextContent(/^\/calendar\?m=2026-11$/)
+  })
+
+  it('re-reads today when the app comes back into view', async () => {
+    renderAt()
+    expect(await cell('31 December, upcoming')).toBeDisabled()
+    vi.setSystemTime(new Date(2026, 11, 31, 8, 0))
+    act(() => {
+      fireEvent(document, new Event('visibilitychange'))
+    })
+    const today = await cell('31 December, not logged')
+    expect(today).toBeEnabled()
+    expect(today).toHaveAttribute('aria-current', 'date')
   })
 
   it('going back a month and back again keeps the selection', async () => {
@@ -217,6 +282,16 @@ describe('CalendarPage and sync', () => {
     expect(await cell('12 December, not logged')).toBeInTheDocument()
     await applyRemote([{ kind: 'dayLog', id: '2026-12-12', data: day('2026-12-12', { entries: [extra(nutrients(2400))] }), updatedAt: 50 }])
     expect(await cell('12 December, 2,400 of 2,450 kcal, on target')).toHaveClass('bg-band-on')
+  })
+
+  it('a day changed in another month does not reload this one', async () => {
+    renderAt()
+    await cell(/^12 December/)
+    const spy = vi.spyOn(dayLogsRepo, 'range')
+    await applyRemote([{ kind: 'dayLog', id: '2026-11-12', data: day('2026-11-12', { entries: [extra(nutrients(2400))] }), updatedAt: 50 }])
+    await new Promise((r) => setTimeout(r, 50))
+    expect(spy).not.toHaveBeenCalled()
+    spy.mockRestore()
   })
 
   it('a remote day-type change moves today\'s target', async () => {

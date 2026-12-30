@@ -97,17 +97,23 @@ export function CalendarPage() {
   const asked = params.get('m')
   const month = validMonth(asked, current) ?? current
 
+  const asksDay = params.get('d')
+  // A day that can never be selected (not a date, or after today) is dropped. A day of another
+  // month stays: going back to its month selects it again.
+  const badDay = asksDay !== null && !(isRealDate(asksDay) && asksDay <= today)
+
   useEffect(() => {
-    if (asked !== null && asked !== month) {
+    if ((asked !== null && asked !== month) || badDay) {
       setParams(
         (p) => {
-          p.set('m', month)
+          if (asked !== null) p.set('m', month)
+          if (badDay) p.delete('d')
           return p
         },
         { replace: true },
       )
     }
-  }, [asked, month, setParams])
+  }, [asked, month, badDay, setParams])
 
   const { data, reload } = useLoad<MonthData>(async () => {
     const [y, m] = month.split('-').map(Number)
@@ -125,9 +131,8 @@ export function CalendarPage() {
     [month, reload],
   )
 
-  const asksDay = params.get('d')
   const selected =
-    asksDay && asksDay.startsWith(`${month}-`) && asksDay <= today && isRealDate(asksDay)
+    asksDay && !badDay && asksDay.startsWith(`${month}-`)
       ? asksDay
       : today.startsWith(`${month}-`)
         ? today
@@ -142,7 +147,10 @@ export function CalendarPage() {
     if (date === selected) return open(date)
     setParams({ m: month, d: date }, { replace: true })
   }
-  const go = (by: number) =>
+  const atCurrent = month >= current
+  const go = (by: number) => {
+    // › on the current month is aria-disabled, not disabled, so focus stays on it: do nothing.
+    if (by > 0 && atCurrent) return
     setParams(
       (p) => {
         p.set('m', shiftMonth(month, by))
@@ -150,6 +158,7 @@ export function CalendarPage() {
       },
       { replace: true },
     )
+  }
 
   return (
     <div className="pb-4">
@@ -170,9 +179,9 @@ export function CalendarPage() {
           <button
             type="button"
             onClick={() => go(1)}
-            disabled={month >= current}
+            aria-disabled={atCurrent || undefined}
             aria-label="Next month"
-            className="-mr-3 flex size-11 items-center justify-center text-accent disabled:text-line"
+            className="-mr-3 flex size-11 items-center justify-center text-accent aria-disabled:text-line"
           >
             <ChevronRight size={22} />
           </button>
@@ -183,17 +192,23 @@ export function CalendarPage() {
             <span key={d}>{d}</span>
           ))}
         </div>
-        {shown && (
-          <div className="mt-1.5 grid grid-cols-7 gap-1">
-            {monthGrid(y, m).map((date, i) =>
-              date === null ? (
-                <span key={`blank-${i}`} aria-hidden="true" />
-              ) : (
-                <DayCell key={date} s={summary(date)} selected={date === selected} onTap={() => tap(date)} />
-              ),
-            )}
-          </div>
-        )}
+        {/* While a month loads its cells are blank placeholders, so the grid keeps its shape. */}
+        <div role="group" aria-label={formatMonth(month)} className="mt-1.5 grid grid-cols-7 gap-1">
+          {monthGrid(y, m).map((date, i) =>
+            date === null ? (
+              <span key={`blank-${i}`} aria-hidden="true" />
+            ) : shown ? (
+              <DayCell key={date} s={summary(date)} selected={date === selected} onTap={() => tap(date)} />
+            ) : (
+              <span
+                key={date}
+                data-testid="loading-cell"
+                aria-hidden="true"
+                className="aspect-square min-h-11 min-w-11 rounded-[10px] bg-band-none"
+              />
+            ),
+          )}
+        </div>
 
         <ul className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted">
           {LEGEND.map((l) => (
