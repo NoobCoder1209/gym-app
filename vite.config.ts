@@ -7,11 +7,17 @@ import { VitePWA } from 'vite-plugin-pwa'
 // https://vite.dev/config/
 export default defineConfig({
   base: '/gym-app/',
+  define: {
+    __APP_VERSION__: JSON.stringify((process.env.GITHUB_SHA ?? 'dev').slice(0, 7)),
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     react(),
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Registered from src/app/pwa.ts so it can also check for updates on resume.
+      injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
       },

@@ -22,6 +22,12 @@ function renderSettings() {
 }
 
 describe('SettingsPage', () => {
+  it('shows the app version and a way to check for updates', () => {
+    renderSettings()
+    expect(screen.getByText(/^Version /)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Check for updates/ })).toBeInTheDocument()
+  })
+
   it('exports a backup file', async () => {
     const user = userEvent.setup()
     const create = vi.fn(() => 'blob:backup')

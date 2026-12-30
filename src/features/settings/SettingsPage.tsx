@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { localDate } from '../../core/date'
 import { formatInt } from '../../core/format'
+import { checkForUpdate, type UpdateCheck } from '../../app/updates'
+import { APP_VERSION, BUILD_TIME, describeBuild } from '../../app/version'
 import { BackupError, exportAll, readBackup, restoreBackup, type Backup } from '../../db/backup'
 import { ChevronRight } from '../shared/icons'
 import { Button, Group, PageHeader, Sheet } from '../shared/ui'
@@ -34,6 +36,13 @@ async function saveFile(blob: Blob, name: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
+const UPDATE_TEXT: Record<UpdateCheck, string> = {
+  current: "You're on the latest version.",
+  updating: 'A new version is downloading. The app restarts by itself when it is ready.',
+  offline: 'No connection. Try again when you are online.',
+  unsupported: 'Updates are checked when the app is installed on the home screen.',
+}
+
 const rowClass = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-divider py-2.5 text-left'
 
 export function SettingsPage() {
@@ -41,6 +50,12 @@ export function SettingsPage() {
   const [status, setStatus] = useState<Status>(null)
   const [pending, setPending] = useState<Backup | null>(null)
   const [busy, setBusy] = useState(false)
+  const [update, setUpdate] = useState<UpdateCheck | 'checking' | null>(null)
+
+  async function onCheckUpdate() {
+    setUpdate('checking')
+    setUpdate(await checkForUpdate())
+  }
 
   async function onExport() {
     setStatus(null)
@@ -109,6 +124,20 @@ export function SettingsPage() {
         <p className="mt-2 px-1 text-[12px] text-muted">
           Your data lives only on this phone for now. Export a backup now and then, until sync arrives.
         </p>
+        <Group title="App">
+          <button type="button" onClick={() => void onCheckUpdate()} disabled={update === 'checking'} className={rowClass}>
+            <div>
+              <div className="font-semibold">Check for updates</div>
+              <div className="text-[13px] text-muted">{describeBuild(APP_VERSION, BUILD_TIME)}</div>
+            </div>
+            <ChevronRight size={16} className="text-muted" />
+          </button>
+        </Group>
+        {update && update !== 'checking' && (
+          <p role="status" className="mt-2 px-1 text-[12px] text-muted">
+            {UPDATE_TEXT[update]}
+          </p>
+        )}
         {status && (
           <p role="status" className={`mt-4 rounded-xl bg-raised px-3.5 py-3 text-[14px] ${status.tone === 'error' ? 'text-warn' : 'text-text'}`}>
             {status.text}

@@ -3,10 +3,12 @@ import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router'
 import { App } from './app/App'
 import { ErrorBoundary } from './app/ErrorBoundary'
+import { startUpdates } from './app/pwa'
 import { requestPersistentStorage } from './app/storage'
 import './app/theme.css'
 
 void requestPersistentStorage()
+startUpdates()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
