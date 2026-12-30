@@ -1,0 +1,185 @@
+{
+ "text": "Хранителна стойност на 100 g\nЕнергия 1520 К.) / 363 кса!\nМазнини 9,8 9\nот които наситени 1,2 g\nВъглехидрати 58 g\nот които захари 21 9\nВлакнини 6,1 g\nБелтъци 11 ад\nСол 0,45 9",
+ "words": [
+  {
+   "text": "Хранителна",
+   "confidence": 96,
+   "line": 0
+  },
+  {
+   "text": "стойност",
+   "confidence": 96,
+   "line": 0
+  },
+  {
+   "text": "на",
+   "confidence": 96,
+   "line": 0
+  },
+  {
+   "text": "100",
+   "confidence": 96,
+   "line": 0
+  },
+  {
+   "text": "g",
+   "confidence": 92,
+   "line": 0
+  },
+  {
+   "text": "Енергия",
+   "confidence": 96,
+   "line": 1
+  },
+  {
+   "text": "1520",
+   "confidence": 93,
+   "line": 1
+  },
+  {
+   "text": "К.)",
+   "confidence": 89,
+   "line": 1
+  },
+  {
+   "text": "/",
+   "confidence": 89,
+   "line": 1
+  },
+  {
+   "text": "363",
+   "confidence": 93,
+   "line": 1
+  },
+  {
+   "text": "кса!",
+   "confidence": 89,
+   "line": 1
+  },
+  {
+   "text": "Мазнини",
+   "confidence": 92,
+   "line": 2
+  },
+  {
+   "text": "9,8",
+   "confidence": 93,
+   "line": 2
+  },
+  {
+   "text": "9",
+   "confidence": 91,
+   "line": 2
+  },
+  {
+   "text": "от",
+   "confidence": 96,
+   "line": 3
+  },
+  {
+   "text": "които",
+   "confidence": 96,
+   "line": 3
+  },
+  {
+   "text": "наситени",
+   "confidence": 93,
+   "line": 3
+  },
+  {
+   "text": "1,2",
+   "confidence": 92,
+   "line": 3
+  },
+  {
+   "text": "g",
+   "confidence": 91,
+   "line": 3
+  },
+  {
+   "text": "Въглехидрати",
+   "confidence": 96,
+   "line": 4
+  },
+  {
+   "text": "58",
+   "confidence": 96,
+   "line": 4
+  },
+  {
+   "text": "g",
+   "confidence": 91,
+   "line": 4
+  },
+  {
+   "text": "от",
+   "confidence": 96,
+   "line": 5
+  },
+  {
+   "text": "които",
+   "confidence": 95,
+   "line": 5
+  },
+  {
+   "text": "захари",
+   "confidence": 96,
+   "line": 5
+  },
+  {
+   "text": "21",
+   "confidence": 96,
+   "line": 5
+  },
+  {
+   "text": "9",
+   "confidence": 87,
+   "line": 5
+  },
+  {
+   "text": "Влакнини",
+   "confidence": 92,
+   "line": 6
+  },
+  {
+   "text": "6,1",
+   "confidence": 93,
+   "line": 6
+  },
+  {
+   "text": "g",
+   "confidence": 80,
+   "line": 6
+  },
+  {
+   "text": "Белтъци",
+   "confidence": 92,
+   "line": 7
+  },
+  {
+   "text": "11",
+   "confidence": 69,
+   "line": 7
+  },
+  {
+   "text": "ад",
+   "confidence": 73,
+   "line": 7
+  },
+  {
+   "text": "Сол",
+   "confidence": 92,
+   "line": 8
+  },
+  {
+   "text": "0,45",
+   "confidence": 91,
+   "line": 8
+  },
+  {
+   "text": "9",
+   "confidence": 87,
+   "line": 8
+  }
+ ]
+}

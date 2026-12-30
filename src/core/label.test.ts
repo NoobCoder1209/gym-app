@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseLabel, type OcrText } from './label'
+import { energyUnit, parseLabel, type OcrText } from './label'
 
 const files = import.meta.glob<string>('./__fixtures__/labels/*', { query: '?raw', import: 'default', eager: true })
 
@@ -170,5 +170,83 @@ describe('parseLabel review focus', () => {
   it('never throws on odd input', () => {
     expect(() => parseLabel({ text: '', words: [] })).not.toThrow()
     expect(() => parseLabel({ text: '%%% <<< ,,, 1/ /2 kJ/kcal', words: [] })).not.toThrow()
+  })
+})
+
+describe('real OCR output', () => {
+  it('browser Tesseract: "1520 К.) / 363 кса!" is still kcal 363, and "ад" is not a number', () => {
+    const r = parse('real-chromium.json')
+    expect(r.values).toEqual({ kcal: 363, fat: 9.8, carbs: 58, fibre: 6.1, protein: 11 })
+    expect(r.per).toBe('g')
+    // Protein was read with confidence 69.
+    expect(r.check.has('protein')).toBe(true)
+    expect(r.check.has('kcal')).toBe(false)
+  })
+
+  it('Node Tesseract: "9" in the unit position is g, and Latin "OT которые" still cuts "of which"', () => {
+    const r = parse('real-node.txt')
+    expect(r.values).toEqual({ kcal: 363, fat: 9.8, carbs: 58, fibre: 6.1, protein: 11 })
+    expect(r.per).toBe('g')
+    expect([...r.check]).toEqual([])
+  })
+})
+
+describe('energyUnit', () => {
+  it.each([
+    ['kJ', 'kj'],
+    ['KJ', 'kj'],
+    ['kj', 'kj'],
+    ['k)', 'kj'],
+    ['K)', 'kj'],
+    ['K.)', 'kj'],
+    ['К.)', 'kj'],
+    ['кЈ', 'kj'],
+    ['кДж', 'kj'],
+    ['кдж', 'kj'],
+    ['kcal', 'kcal'],
+    ['Kcal', 'kcal'],
+    ['ккал', 'kcal'],
+    ['кса!', 'kcal'],
+    ['kca|', 'kcal'],
+    ['kcaI', 'kcal'],
+    ['kca1', 'kcal'],
+    ['ксаl', 'kcal'],
+    ['g', null],
+    ['9', null],
+    ['/', null],
+    ['ад', null],
+  ])('%s → %s', (token, unit) => {
+    expect(energyUnit(token)).toBe(unit)
+  })
+})
+
+describe('energy without readable units', () => {
+  const one = (text: string) => parseLabel(fromText(text))
+
+  it('two numbers about 4.184 apart: the smaller is kcal, marked check', () => {
+    const r = one('Енергия 1520 ?? / 363 ??')
+    expect(r.values.kcal).toBe(363)
+    expect(r.check.has('kcal')).toBe(true)
+    expect(one('Energy 363 / 1520').values.kcal).toBe(363)
+  })
+
+  it('one number under 1000 is kcal; 1000 or more is kJ', () => {
+    expect(one('Енергия 363').values.kcal).toBe(363)
+    const r = one('Енергия 1520')
+    expect(r.values.kcal).toBe(363.3)
+    expect(r.check.has('kcal')).toBe(true)
+  })
+
+  it('a 9 in the unit position is g, never a number', () => {
+    expect(one('на 100 g\nВъглехидрати 58 9').values.carbs).toBe(58)
+    expect(one('100 9\nМазнини 9,8 9').values.fat).toBe(9.8)
+    expect(one('Мазнини 9 g').values.fat).toBe(9)
+  })
+
+  it('"oт", "Oт" and "OT" cut "of which" like "от"', () => {
+    for (const w of ['OT', 'oт', 'Oт']) {
+      expect(one(`Мазнини 9,8 g, ${w} които наситени 1,2 g`).values.fat).toBe(9.8)
+      expect(one(`Мазнини 9,8 g\n${w} които наситени 1,2 g`).values.fat).toBe(9.8)
+    }
   })
 })

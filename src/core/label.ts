@@ -45,7 +45,10 @@ const KEYWORDS: [string, Field][] = (
   ] as [string, Field][]
 ).sort((a, b) => b[0].length - a[0].length)
 
-const OF_WHICH = /(от които|от тях|в т\.\s?ч\.|of which)/iu
+/** "от" as OCR may read it: Cyrillic or Latin look-alikes (OT, oт, Oт). */
+const OT = '[оoОO][тtТT]'
+const OF_WHICH = new RegExp(`(${OT} които|${OT} тях|в т\\.\\s?ч\\.|of which)`, 'iu')
+const OF_WHICH_START = new RegExp(`^\\s*[-–]?\\s*(${OT} които|${OT} тях|в т\\.\\s?ч\\.|of which)`, 'iu')
 const SUB_LINE = /^\s*[-–]\s*(наситени|захари|saturates|sugars)/iu
 const REFERENCE = /((?<![a-zа-я])ri(?![a-zа-я])|reference|референт|(?<![a-zа-я])рд(?![a-zа-я])|прием)/iu
 const HEADER_100 = /(?:^|[^\d])100\s*(g|г|ml|мл)(?![a-zа-я])/iu
@@ -72,6 +75,46 @@ function fixDigits(t: string): string {
   return digits + m[2]
 }
 
+/** Cyrillic letters that OCR returns for their Latin look-alikes in units ("кса!" for "kcal"). */
+const LOOKALIKES: Record<string, string> = { к: 'k', К: 'K', с: 'c', С: 'C', а: 'a', А: 'A', о: 'o', О: 'O', е: 'e', Е: 'E', р: 'p', Р: 'P', х: 'x', Х: 'X', ј: 'j', Ј: 'J' }
+
+/**
+ * Classifies an energy unit as OCR may read it: kJ (kJ, KJ, k), K.), кЈ, кДж) or kcal (kcal,
+ * ккал, and a last letter misread as !, |, 1 or I: "кса!", "kca|"). Anything else is null.
+ */
+export function energyUnit(token: string): 'kj' | 'kcal' | null {
+  const raw = token.trim().replace(/[,;:]+$/, '')
+  if (/^кдж$/iu.test(raw) || /^ккал$/iu.test(raw)) return /ж$/iu.test(raw) ? 'kj' : 'kcal'
+  const t = [...raw].map((c) => LOOKALIKES[c] ?? c).join('').toLowerCase()
+  if (/^k\.?[j)]\.?$/.test(t)) return 'kj'
+  if (/^kca[l!|1i]$/.test(t)) return 'kcal'
+  return null
+}
+
+const NUMERIC = /^<?\d+(?:[.,]\d+)?$/
+
+/**
+ * Cleans one line's tokens before parsing: energy units are made canonical ("К.)" → "kJ"), and a
+ * lone "9" right after a number is the unit "g" misread ("58 9" → "58 g"), never a number.
+ */
+function normaliseTokens(texts: string[]): string[] {
+  const out: string[] = []
+  for (const raw of texts) {
+    let t = raw
+    const unit = energyUnit(t)
+    if (unit) t = unit === 'kj' ? 'kJ' : 'kcal'
+    else {
+      // A unit glued to its number: "363кса!" → "363kcal".
+      const m = /^(<?\d+(?:[.,]\d+)?)(\D.*)$/u.exec(t)
+      const glued = m ? energyUnit(m[2]) : null
+      if (m && glued) t = m[1] + (glued === 'kj' ? 'kJ' : 'kcal')
+    }
+    if (t === '9' && out.length > 0 && NUMERIC.test(out[out.length - 1])) t = 'g'
+    out.push(t)
+  }
+  return out
+}
+
 function lines(ocr: OcrText): Line[] {
   const byLine = new Map<number, { text: string; confidence: number }[]>()
   if (ocr.words.length > 0) {
@@ -95,8 +138,9 @@ function lines(ocr: OcrText): Line[] {
     .map(([, words]) => {
       let text = ''
       const tokens: Token[] = []
-      for (const w of words) {
-        const t = fixDigits(w.text)
+      const cleaned = normaliseTokens(words.map((w) => fixDigits(w.text)))
+      for (const [i, w] of words.entries()) {
+        const t = cleaned[i]
         if (text) text += ' '
         tokens.push({ text: t, confidence: w.confidence, start: text.length, end: text.length + t.length })
         text += t
@@ -161,7 +205,7 @@ export function parseLabel(ocr: OcrText): ParsedLabel {
       let text = line.text
       const lower = text.toLowerCase()
       if (REFERENCE.test(lower)) continue
-      if (SUB_LINE.test(lower) || /^\s*[-–]?\s*(от които|от тях|в т\.\s?ч\.|of which)/iu.test(lower)) continue
+      if (SUB_LINE.test(lower) || OF_WHICH_START.test(lower)) continue
 
       // A header: "на 100 g", "per 100 ml", maybe with a portion column too.
       const header = HEADER_100.exec(lower)
@@ -211,12 +255,25 @@ export function parseLabel(ocr: OcrText): ParsedLabel {
         const kjs = list.filter((n) => isKj(n.unit))
         const plain = list.filter((n) => !n.unit)
         const chosen = pick(kcals)
-        if (chosen) set('kcal', chosen.n.value, chosen.unsure || chosen.n.confidence < MIN_CONFIDENCE)
-        else if (pick(kjs)) {
-          const k = pick(kjs)!
-          set('kcal', round1(k.n.value / KJ_PER_KCAL), true)
-        } else if (pick(plain)) set('kcal', pick(plain)!.n.value, true)
-        else pending = { field, left: 2 }
+        if (chosen) {
+          set('kcal', chosen.n.value, chosen.unsure || chosen.n.confidence < MIN_CONFIDENCE)
+          continue
+        }
+        // Units missing or unreadable: two values about 4.184 apart are kJ and kcal, the smaller kcal.
+        const pair = [...kjs, ...plain].slice(0, 2).map((n) => n.value)
+        if (pair.length === 2) {
+          const [small, big] = [Math.min(...pair), Math.max(...pair)]
+          if (small > 0 && big / small >= 3.9 && big / small <= 4.5) {
+            set('kcal', small, true)
+            continue
+          }
+        }
+        if (pick(kjs)) set('kcal', round1(pick(kjs)!.n.value / KJ_PER_KCAL), true)
+        else if (pick(plain)) {
+          // One bare number: kcal when it's a plausible kcal value, otherwise kJ.
+          const v = pick(plain)!.n.value
+          set('kcal', v < 1000 ? v : round1(v / KJ_PER_KCAL), true)
+        } else pending = { field, left: 2 }
         continue
       }
 
