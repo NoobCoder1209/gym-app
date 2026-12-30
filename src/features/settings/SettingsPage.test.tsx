@@ -121,3 +121,13 @@ describe('SettingsPage', () => {
   })
 })
 
+
+describe('SettingsPage account', () => {
+  it('shows the account section above your data, and the local-only note when not signed in', () => {
+    renderSettings()
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings).toContain('Account')
+    expect(headings.indexOf('Account')).toBeLessThan(headings.indexOf('Your data'))
+    expect(screen.getByText(/Your data lives only on this phone for now/)).toBeInTheDocument()
+  })
+})

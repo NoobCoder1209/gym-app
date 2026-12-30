@@ -4,7 +4,9 @@ import { formatInt } from '../../core/format'
 import { cancelImmediateApply, checkForUpdate, requestImmediateApply, type UpdateCheck } from '../../app/updates'
 import { APP_VERSION, BUILD_TIME, describeBuild } from '../../app/version'
 import { BackupError, exportAll, readBackup, restoreBackup, type Backup } from '../../db/backup'
+import { useSession } from '../../sync/auth'
 import { ChevronRight } from '../shared/icons'
+import { AccountSection } from './AccountSection'
 import { Button, Group, PageHeader, Sheet } from '../shared/ui'
 
 const plural = (n: number, one: string, many = `${one}s`) => `${formatInt(n)} ${n === 1 ? one : many}`
@@ -46,6 +48,7 @@ const UPDATE_TEXT: Record<UpdateCheck, string> = {
 const rowClass = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-divider py-2.5 text-left'
 
 export function SettingsPage() {
+  const session = useSession()
   const input = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status>(null)
   const [pending, setPending] = useState<Backup | null>(null)
@@ -105,6 +108,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="px-5 pb-6">
+        <AccountSection />
         <Group title="Your data">
           <button type="button" onClick={() => void onExport()} className={rowClass}>
             <div>
@@ -128,9 +132,11 @@ export function SettingsPage() {
             />
           </label>
         </Group>
-        <p className="mt-2 px-1 text-[12px] text-muted">
-          Your data lives only on this phone for now. Export a backup now and then, until sync arrives.
-        </p>
+        {session.status !== 'signed_in' && (
+          <p className="mt-2 px-1 text-[12px] text-muted">
+            Your data lives only on this phone for now. Export a backup now and then, until sync arrives.
+          </p>
+        )}
         <Group title="App">
           <button type="button" onClick={() => void onCheckUpdate()} disabled={update === 'checking'} className={rowClass}>
             <div>
