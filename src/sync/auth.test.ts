@@ -193,6 +193,14 @@ describe('useSession', () => {
     expect(fake.signOut).toHaveBeenCalledWith({ scope: 'local' })
   })
 
+  it('runs the sign-out hooks (the engine forgets its sync state)', async () => {
+    const m = await load()
+    const hook = vi.fn()
+    m.onSignOut(hook)
+    await m.signOut()
+    expect(hook).toHaveBeenCalledTimes(1)
+  })
+
   it('opens as expired when the stored session is gone but the app was signed in', async () => {
     let m = await load()
     act(() => authCallback('SIGNED_IN', { user: { email: 'a@b.co' } }))
