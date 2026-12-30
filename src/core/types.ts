@@ -73,4 +73,6 @@ export type DayLog = {
   updatedAt: number
   /** Set once the owner changes the day, so an emptied day is not refilled from defaults. */
   touched?: true
+  /** Soft delete: set when a restored backup did not have this day. Hidden from history. */
+  deletedAt?: number
 }

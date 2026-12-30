@@ -267,3 +267,20 @@ describe('sync-friendly timestamps', () => {
     expect((await dayLogsRepo.get('2026-12-30'))?.updatedAt).toBe(ahead + 1)
   })
 })
+
+describe('deleted day logs', () => {
+  it('are left out of history and recents', async () => {
+    const entry = { id: 'e', name: 'x', planned: false, ticked: false, items: [{ itemId: 'i', foodId: 'rice', foodName: 'Rice', grams: 300, per100: { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0 } }] }
+    await db.dayLogs.put({ date: '2026-12-29', dayType: 'rest', updatedAt: 1, entries: [entry], deletedAt: 1 })
+    expect(await dayLogsRepo.lastGramsFor('rice', '2026-12-30')).toBeUndefined()
+    expect((await dayLogsRepo.lastEatenDates('2026-12-30')).size).toBe(0)
+  })
+
+  it('getOrCreate starts a new day over a deleted one', async () => {
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'rest', updatedAt: 70, entries: [], deletedAt: 70 })
+    const log = await dayLogsRepo.getOrCreate('2026-12-30', async () => ({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0 }))
+    expect(log.deletedAt).toBeUndefined()
+    expect(log.dayType).toBe('training')
+    expect(log.updatedAt).toBeGreaterThan(70)
+  })
+})

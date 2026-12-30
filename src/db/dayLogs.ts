@@ -11,7 +11,12 @@ const eaten = (e: LogEntry) => e.ticked || !e.planned
 function recentLogs(today: string): Promise<DayLog[]> {
   const [y, m, d] = today.split('-').map(Number)
   const cutoff = localDate(new Date(y, m - 1, d - HISTORY_DAYS))
-  return db.dayLogs.where('date').aboveOrEqual(cutoff).reverse().toArray()
+  return db.dayLogs
+    .where('date')
+    .aboveOrEqual(cutoff)
+    .reverse()
+    .filter((l) => l.deletedAt === undefined)
+    .toArray()
 }
 
 export const dayLogsRepo = {
@@ -41,8 +46,10 @@ export const dayLogsRepo = {
   async getOrCreate(date: string, create: () => Promise<DayLog>): Promise<DayLog> {
     return db.transaction('rw', [db.dayLogs, db.dayTypes, db.meals, db.foods], async () => {
       const existing = await db.dayLogs.get(date)
-      if (existing) return existing
-      const log = { ...(await create()), date, updatedAt: 0 }
+      if (existing && existing.deletedAt === undefined) return existing
+      // Over a deleted day (a restore removed it), the new day must be newer than the deletion.
+      const log: DayLog = { ...(await create()), date, updatedAt: existing ? stamp(existing) : 0 }
+      delete log.deletedAt
       await db.dayLogs.put(log)
       return log
     })

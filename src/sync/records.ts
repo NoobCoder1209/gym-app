@@ -1,7 +1,8 @@
 import { Dexie, type Table } from 'dexie'
-import { isValidRecord } from '../db/backup'
+import { isValidRecord } from '../db/validate'
 import { db as defaultDb, type GymDb } from '../db/db'
 import { emitRemoteChanges } from './events'
+import { SYNC_SOURCE } from './signal'
 
 export type RecordKind = 'food' | 'meal' | 'dayType' | 'dayLog'
 export type SyncRecord = { kind: RecordKind; id: string; data: unknown; updatedAt: number }
@@ -20,8 +21,6 @@ function tableOf(db: GymDb, kind: RecordKind): Table<Stored, string> {
 /** The key field of each kind: day logs are keyed by date. */
 export const keyField = (kind: RecordKind) => (kind === 'dayLog' ? 'date' : 'id')
 
-/** Marks a transaction as written by sync, so the local-change hooks don't schedule a push. */
-export const SYNC_SOURCE = 'sync'
 
 /** Every local record, soft-deleted ones included. */
 export async function localRecords(db: GymDb = defaultDb): Promise<SyncRecord[]> {

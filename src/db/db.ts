@@ -1,4 +1,5 @@
-import { Dexie, type EntityTable } from 'dexie'
+import { Dexie, type EntityTable, type Transaction } from 'dexie'
+import { notifyLocalChange, SYNC_SOURCE } from '../sync/signal'
 import type { DayLog, DayType, Food, Meal } from '../core/types'
 
 export type SyncMeta = { key: string; updatedAt: number }
@@ -28,6 +29,17 @@ export class GymDb extends Dexie {
       syncMeta: 'key',
       syncState: 'name',
     })
+
+    // Any write to the synced tables, by any code path, schedules a push. Writes made by sync
+    // itself (applyRemote marks its transaction) don't.
+    const changed = (tx: Transaction) => {
+      if ((tx as unknown as { source?: string }).source !== SYNC_SOURCE) notifyLocalChange()
+    }
+    for (const table of [this.foods, this.meals, this.dayTypes, this.dayLogs] as unknown as Dexie.Table[]) {
+      table.hook('creating', (_key, _obj, tx) => changed(tx))
+      table.hook('updating', (_mods, _key, _obj, tx) => changed(tx))
+      table.hook('deleting', (_key, _obj, tx) => changed(tx))
+    }
   }
 }
 

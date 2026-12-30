@@ -90,8 +90,11 @@ export function SettingsPage() {
     try {
       await restoreBackup(pending)
       setStatus({ tone: 'ok', text: 'Backup restored.' })
-    } catch {
-      setStatus({ tone: 'error', text: 'The backup could not be restored. Nothing was changed.' })
+    } catch (e) {
+      setStatus({
+        tone: 'error',
+        text: e instanceof BackupError ? e.message : 'The backup could not be restored. Nothing was changed.',
+      })
     } finally {
       setBusy(false)
       setPending(null)
