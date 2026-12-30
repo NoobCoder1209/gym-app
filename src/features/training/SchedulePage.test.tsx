@@ -175,4 +175,31 @@ describe('SchedulePage', () => {
     expect(screen.getAllByText('Not set')).toHaveLength(7)
     expect(screen.getAllByText('2,450 kcal')).toHaveLength(7)
   })
+
+  it('an offer made before midnight does nothing when applied after it', async () => {
+    const user = userEvent.setup()
+    await dayLogsRepo.put({
+      date: '2026-12-29',
+      dayType: 'training',
+      entries: [],
+      updatedAt: 1,
+      touched: true,
+      session: { sessionId: s.Back.id, name: 'Back', exercises: [] },
+    })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Tuesday, today, Back, 6 exercises' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Tuesday' })).getByRole('button', { name: /^Legs/ }))
+    expect(await screen.findByText(/Today's log already started/)).toBeInTheDocument()
+
+    vi.setSystemTime(new Date(2026, 11, 30, 0, 5)) // past midnight: "today" is Wednesday now
+    const wednesday = { date: '2026-12-30', dayType: 'rest' as const, entries: [], updatedAt: 2, touched: true as const }
+    await dayLogsRepo.put(wednesday)
+    const before = await dayLogsRepo.get('2026-12-30')
+    await user.click(screen.getByRole('button', { name: 'Apply to today' }))
+    await vi.waitFor(() => expect(screen.queryByText(/Today's log already started/)).not.toBeInTheDocument())
+    // Neither Tuesday (no longer today) nor Wednesday (the offer wasn't about it) is written.
+    expect((await dayLogsRepo.get('2026-12-29'))?.session?.sessionId).toBe(s.Back.id)
+    expect(await dayLogsRepo.get('2026-12-30')).toEqual(before)
+  })
 })
+

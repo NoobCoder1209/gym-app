@@ -51,7 +51,7 @@ export function SchedulePage() {
 
   const [editing, setEditing] = useState<number | null>(null)
   const [announce, setAnnounce] = useState('')
-  const [todayToast, setTodayToast] = useState<{ sessionId: string | null; name: string; was: string } | null>(null)
+  const [todayToast, setTodayToast] = useState<{ date: string; sessionId: string | null; name: string; was: string } | null>(null)
   const rowEls = useRef<(HTMLButtonElement | null)[]>([])
   const returnFocus = useRef<number | null>(null)
 
@@ -68,10 +68,11 @@ export function SchedulePage() {
     // The schedule never rewrites a day already started; offer to, when today changed. A later
     // change that makes the week match today again clears the offer.
     if (!changed.includes(todayIndex) || !data) return
-    const log = await dayLogsRepo.get(localDate())
+    const date = localDate()
+    const log = await dayLogsRepo.get(date)
     const slot = slotOf(week.days[todayIndex], data.all)
     if (log?.touched && (log.session?.sessionId ?? null) !== (slot.session?.id ?? null)) {
-      setTodayToast({ sessionId: slot.session?.id ?? null, name: slotName(slot), was: log.session?.name ?? 'Rest' })
+      setTodayToast({ date, sessionId: slot.session?.id ?? null, name: slotName(slot), was: log.session?.name ?? 'Rest' })
     } else {
       setTodayToast(null)
     }
@@ -171,9 +172,12 @@ export function SchedulePage() {
               <Button
                 className="flex-1"
                 onClick={async () => {
-                  // The date at the time of the tap: the page may have stayed open past midnight.
-                  await applySession(localDate(), todayToast.sessionId)
-                  setAnnounce(`Today is now ${todayToast.name}`)
+                  // The offer was about the day it was made on. Past midnight it no longer applies
+                  // (that day isn't today any more, and the new today wasn't asked about).
+                  if (localDate() === todayToast.date) {
+                    await applySession(todayToast.date, todayToast.sessionId)
+                    setAnnounce(`Today is now ${todayToast.name}`)
+                  }
                   setTodayToast(null)
                 }}
               >
