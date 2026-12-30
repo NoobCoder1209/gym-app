@@ -6,10 +6,17 @@ import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 /** Short commit of the build: CI's GITHUB_SHA, else the local checkout, else "dev". */
+/**
+ * Semantic version shown in Settings. The deploy workflow passes APP_VERSION (the next vX.Y.Z,
+ * see scripts/next-version.mjs). Local builds show the latest tag plus "-dev".
+ */
 function appVersion(): string {
-  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7)
+  if (process.env.APP_VERSION) return process.env.APP_VERSION
   try {
-    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'dev'
+    const tag = execSync('git describe --tags --abbrev=0 --match "v[0-9]*"', { stdio: ['ignore', 'pipe', 'ignore'] })
+      .toString()
+      .trim()
+    return tag ? `${tag}-dev` : 'dev'
   } catch {
     return 'dev'
   }
