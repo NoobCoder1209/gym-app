@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router'
+import { CalendarPage } from '../features/calendar/CalendarPage'
 import { DayTypePage } from '../features/daytypes/DayTypePage'
 import { MealEditPage, MealListPage } from '../features/meals/MealList'
 import { FoodEditPage, FoodListPage } from '../features/foods/FoodList'
@@ -32,7 +33,7 @@ export function App() {
       >
         <Routes>
           <Route path="/" element={<TodayPage />} />
-          <Route path="/calendar" element={<Placeholder title="Calendar" />} />
+          <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/scan" element={<ScanPage />} />
           <Route path="/plan" element={<PlanPage />} />
           <Route path="/plan/days/:id" element={<DayTypePage />} />

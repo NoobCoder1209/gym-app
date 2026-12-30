@@ -35,6 +35,13 @@
   --color-fat: #a855f7;
   --color-fibre: #22c55e;
 
+  /* Calendar day fills, by how close the day got to its kcal target. Day numbers stay text-coloured. */
+  --color-band-on: #163a26;
+  --color-band-under: #3a3016;
+  --color-band-over: #3a1d16;
+  --color-band-none: #1f2329;
+  --color-band-none-text: #8b929b; /* "not logged" day numbers, about 5:1 on band-none */
+
   --font-sans: Manrope, ui-sans-serif, system-ui, -apple-system, sans-serif;
 }
 

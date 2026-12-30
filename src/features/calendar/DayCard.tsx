@@ -1,0 +1,60 @@
+import { useId } from 'react'
+import { formatInt } from '../../core/format'
+import type { DaySummary } from '../../core/history'
+import type { Nutrients } from '../../core/types'
+import { StackedBar } from '../shared/MacroBars'
+import { longDay, shortDay, trainingLine } from './dayText'
+
+const FIGURES: { key: keyof Nutrients; unit: string }[] = [
+  { key: 'kcal', unit: 'kcal' },
+  { key: 'protein', unit: 'g protein' },
+  { key: 'carbs', unit: 'g carbs' },
+  { key: 'fat', unit: 'g fat' },
+]
+
+/**
+ * The selected day under the grid: X of Y for kcal, protein, carbs and fat (fibre is on the full
+ * day), the stacked macro bar, and the session. Tapping it opens the full day.
+ */
+export function DayCard({ summary, onOpen }: { summary: DaySummary; onOpen: () => void }) {
+  const detailId = useId()
+  const right = trainingLine(summary)
+  const { targets } = summary
+  return (
+    <div data-testid="day-card" className="mt-4">
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Open ${longDay(summary.date)}`}
+        aria-describedby={detailId}
+        className="block w-full rounded-2xl bg-raised px-4 py-3.5 text-left"
+      >
+        <span className="flex items-baseline justify-between gap-3">
+          <b className="text-[15px] font-bold">{shortDay(summary.date)}</b>
+          {right && <span className="truncate text-[12px] font-medium text-muted">{right}</span>}
+        </span>
+        <span id={detailId} className="block">
+          {targets ? (
+            <>
+              <span className="mt-2.5 block">
+                <StackedBar value={summary.eaten} targetKcal={targets.kcal} height={7} />
+              </span>
+              <span className="mt-2.5 grid grid-cols-4 gap-1 text-[11px] text-muted">
+                {FIGURES.map((f) => (
+                  <span key={f.key} className="block">
+                    <b className="block text-[15px] font-bold text-text tabular-nums">{formatInt(summary.eaten[f.key])}</b>{' '}
+                    <span className="block">
+                      of {formatInt(targets[f.key])} {f.unit}
+                    </span>
+                  </span>
+                ))}
+              </span>
+            </>
+          ) : (
+            <span className="mt-1.5 block text-[13px] text-muted">Nothing logged</span>
+          )}
+        </span>
+      </button>
+    </div>
+  )
+}
