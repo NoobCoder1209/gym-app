@@ -8,6 +8,8 @@ import { foodsRepo } from '../../db/foods'
 import { PlusIcon, CloseIcon } from '../shared/icons'
 import { MACROS } from '../shared/macros'
 import { Button, Chip, TextField } from '../shared/ui'
+import { StaleBanner } from '../shared/StaleBanner'
+import { useRemoteChange } from '../shared/useRemoteChange'
 
 export type FoodFormInitial = Partial<FoodDraft> & { id?: string }
 
@@ -26,18 +28,45 @@ let unitKey = 0
  * Create or edit a food. Nutrients are per 100 g (or ml). kcal is required; an empty macro
  * counts as 0, and anything that does not parse (negative, letters) disables saving.
  */
-export function FoodForm({
-  initial,
-  notice,
-  onSaved,
-  submitLabel = 'Save food',
-}: {
+type FoodFormProps = {
   initial?: FoodFormInitial
   /** Message shown above the form, e.g. why the scanner sent the owner here. */
   notice?: string
   onSaved: (food: Food) => void
   submitLabel?: string
-}) {
+}
+
+/**
+ * The food form, plus a guard: if a sync changes this food while it's open, saving is blocked
+ * until the owner reloads the newer copy, so an older edit never silently overwrites it.
+ */
+export function FoodForm(props: FoodFormProps) {
+  const [initial, setInitial] = useState(props.initial)
+  const [version, setVersion] = useState(0)
+  const id = initial?.id
+  const [changed, reset] = useRemoteChange(id ? [`food:${id}`] : [])
+  async function reload() {
+    if (!id) return
+    const latest = await foodsRepo.get(id)
+    if (latest) setInitial(latest)
+    setVersion((v) => v + 1)
+    reset()
+  }
+  return (
+    <>
+      {changed && <StaleBanner onReload={() => void reload()} />}
+      <FoodFormFields key={version} {...props} initial={initial} blocked={changed} />
+    </>
+  )
+}
+
+function FoodFormFields({
+  initial,
+  notice,
+  onSaved,
+  submitLabel = 'Save food',
+  blocked,
+}: FoodFormProps & { blocked: boolean }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [nameOriginal, setNameOriginal] = useState(initial?.nameOriginal ?? '')
   const [barcode, setBarcode] = useState(initial?.barcode ?? '')
@@ -108,7 +137,8 @@ export function FoodForm({
     return { per100, invalid, unitErrors, units: parsedUnits }
   }, [values, units])
 
-  const canSave = name.trim() !== '' && parsed.invalid.size === 0 && parsed.unitErrors.size === 0 && !saving
+  const canSave =
+    name.trim() !== '' && parsed.invalid.size === 0 && parsed.unitErrors.size === 0 && !saving && !blocked
 
   async function save() {
     if (!canSave) return

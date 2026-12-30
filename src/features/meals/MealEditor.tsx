@@ -13,6 +13,8 @@ import { MacroFigures, StackedBar } from '../shared/MacroBars'
 import { kcalTextFromMacros } from '../shared/kcal'
 import { MACROS } from '../shared/macros'
 import { Button, Chip, Sheet, TextField } from '../shared/ui'
+import { StaleBanner } from '../shared/StaleBanner'
+import { useRemoteChange } from '../shared/useRemoteChange'
 import { useLoad } from '../shared/useLoad'
 import { FoodPicker } from './FoodPicker'
 
@@ -72,15 +74,38 @@ const gramsText = (g: number) => String(Math.round(g * 10) / 10)
  * A typed-totals meal (`entered`) is stored as one 100 g item of a hidden food (`mealId` set)
  * with a 100 g "portion" unit. `enteredFood` is that food, loaded by the page with the meal.
  */
-export function MealEditor({
-  meal,
-  enteredFood,
-  onSaved,
-}: {
+type MealEditorProps = {
   meal?: Meal
   enteredFood?: Food
   onSaved?: (meal: Meal) => void
-}) {
+}
+
+/** The meal editor, guarded against saving over a copy a sync changed while it was open. */
+export function MealEditor(props: MealEditorProps) {
+  const [loaded, setLoaded] = useState({ meal: props.meal, enteredFood: props.enteredFood })
+  const [version, setVersion] = useState(0)
+  const keys = [
+    ...(loaded.meal ? [`meal:${loaded.meal.id}`] : []),
+    ...(loaded.enteredFood ? [`food:${loaded.enteredFood.id}`] : []),
+  ]
+  const [changed, reset] = useRemoteChange(keys)
+  async function reload() {
+    const meal = loaded.meal ? await mealsRepo.get(loaded.meal.id) : undefined
+    const foodId = meal?.entered ? meal.items[0]?.foodId : undefined
+    const enteredFood = foodId ? await foodsRepo.get(foodId) : undefined
+    setLoaded({ meal: meal ?? loaded.meal, enteredFood })
+    setVersion((v) => v + 1)
+    reset()
+  }
+  return (
+    <>
+      {changed && <StaleBanner onReload={() => void reload()} />}
+      <MealEditorFields key={version} {...props} meal={loaded.meal} enteredFood={loaded.enteredFood} blocked={changed} />
+    </>
+  )
+}
+
+function MealEditorFields({ meal, enteredFood, onSaved, blocked }: MealEditorProps & { blocked: boolean }) {
   const [name, setName] = useState(meal?.name ?? '')
   // A typed-totals meal has no real food rows; "Build from foods" starts with an empty list.
   const [rows, setRows] = useState<Row[]>(() =>
@@ -348,7 +373,7 @@ export function MealEditor({
         </div>
       )}
 
-      <Button disabled={!valid || saving} onClick={() => void save()} className="w-full">
+      <Button disabled={!valid || saving || blocked} onClick={() => void save()} className="w-full">
         Save meal
       </Button>
 

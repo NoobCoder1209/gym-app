@@ -14,6 +14,8 @@ import {
 import { dayTotals, remaining } from '../../core/nutrition'
 import type { DayLog, DayType, DayTypeId, Food, Meal } from '../../core/types'
 import { db } from '../../db/db'
+import { stamp } from '../../db/stamp'
+import { onRemoteChanges } from '../../sync/events'
 import { dayLogsRepo } from '../../db/dayLogs'
 import { dayTypesRepo } from '../../db/dayTypes'
 import { mealsRepo } from '../../db/meals'
@@ -75,6 +77,18 @@ export function useToday() {
     }
   }, [date])
 
+  // Reload when a sync writes today's log, a day type or a meal (Today shows all of them).
+  const [reloads, setReloads] = useState(0)
+  useEffect(
+    () =>
+      onRemoteChanges((keys) => {
+        if (keys.some((k) => k === `dayLog:${dateRef.current}` || k.startsWith('dayType:') || k.startsWith('meal:'))) {
+          setReloads((n) => n + 1)
+        }
+      }),
+    [],
+  )
+
   useEffect(() => {
     let live = true
     dateRef.current = date
@@ -88,23 +102,38 @@ export function useToday() {
     return () => {
       live = false
     }
-  }, [date])
+  }, [date, reloads])
 
-  const commit = useCallback(async (changed: DayLog, dayType?: DayType) => {
-    const next: DayLog = { ...changed, touched: true }
-    current.current = next
-    setState((s) => (s ? { log: next, dayType: dayType ?? s.dayType } : s))
-    await dayLogsRepo.put(next)
+  /**
+   * Applies an action to the day. The screen updates at once from the copy in memory, then the
+   * action runs again on the stored log inside a transaction, so a day a sync (or another tab)
+   * changed meanwhile is built on, never overwritten with a stale copy.
+   */
+  const commit = useCallback(async (fn: (log: DayLog) => DayLog, dayType?: DayType) => {
+    const mem = current.current
+    if (!mem) return
+    const optimistic: DayLog = { ...fn(mem), touched: true }
+    current.current = optimistic
+    setState((s) => (s ? { log: optimistic, dayType: dayType ?? s.dayType } : s))
+    const saved = await db.transaction('rw', db.dayLogs, async () => {
+      const stored = (await db.dayLogs.get(mem.date)) ?? mem
+      const next: DayLog = { ...fn(stored), touched: true, updatedAt: stamp(stored) }
+      await db.dayLogs.put(next)
+      return next
+    })
+    if (current.current?.date === saved.date) {
+      current.current = saved
+      setState((s) => (s && s.log.date === saved.date ? { log: saved, dayType: dayType ?? s.dayType } : s))
+    }
   }, [])
 
   const apply = useCallback(
-    async (fn: (log: DayLog) => DayLog) => {
+    async (fn: (log: DayLog) => DayLog, dayType?: DayType) => {
       // During the first load or a day rollover, wait for the day instead of dropping the action.
       for (let i = 0; i < 3 && (!current.current || current.current.date !== dateRef.current); i++) {
         await loading.current
       }
-      const log = current.current
-      if (log) await commit(fn(log))
+      await commit(fn, dayType)
     },
     [commit],
   )
@@ -124,12 +153,10 @@ export function useToday() {
       },
       switchDayType: async (id: DayTypeId, swapMeals: boolean) => {
         const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), foodMap()])
-        await loading.current
-        const log = current.current
-        if (log) await commit(switchDayType(log, dayType, swapMeals, meals, foods), dayType)
+        await apply((l) => switchDayType(l, dayType, swapMeals, meals, foods), dayType)
       },
     }),
-    [apply, commit],
+    [apply],
   )
 
   const totals = useMemo(() => {

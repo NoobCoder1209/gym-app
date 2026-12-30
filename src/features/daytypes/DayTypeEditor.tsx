@@ -11,6 +11,8 @@ import { CloseIcon, DownIcon, PlusIcon, UpIcon } from '../shared/icons'
 import { MacroStripe } from '../shared/MacroBars'
 import { MACROS } from '../shared/macros'
 import { Button, Sheet, TextField } from '../shared/ui'
+import { StaleBanner } from '../shared/StaleBanner'
+import { useRemoteChange } from '../shared/useRemoteChange'
 import { useLoad } from '../shared/useLoad'
 
 const FIELDS: { key: keyof Nutrients; label: string; dot?: string }[] = [
@@ -29,7 +31,17 @@ function macroKcalOf(t: Record<keyof Nutrients, string>): number | null {
   return Math.round(kcalFromMacros({ protein, carbs, fat, fibre }))
 }
 
-function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; foods: Map<string, Food> }) {
+function Form({
+  dayType,
+  meals,
+  foods,
+  blocked,
+}: {
+  dayType: DayType
+  meals: Meal[]
+  foods: Map<string, Food>
+  blocked: boolean
+}) {
   const [targets, setTargets] = useState<Record<keyof Nutrients, string>>(() => ({
     kcal: String(dayType.targets.kcal),
     protein: String(dayType.targets.protein),
@@ -213,7 +225,7 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
         </button>
       </section>
 
-      <Button disabled={invalid.size > 0 || status === 'saving'} onClick={() => void save()} className="w-full">
+      <Button disabled={invalid.size > 0 || status === 'saving' || blocked} onClick={() => void save()} className="w-full">
         Save
       </Button>
       <p role="status" className="-mt-2 h-5 text-center text-[13px] text-fibre">
@@ -253,11 +265,31 @@ function Form({ dayType, meals, foods }: { dayType: DayType; meals: Meal[]; food
 
 /** Targets and default meals for one day type. */
 export function DayTypeEditor({ id }: { id: DayTypeId }) {
+  const [changed, reset] = useRemoteChange([`dayType:${id}`])
+  const [version, setVersion] = useState(0)
   const { data } = useLoad(async () => {
     // All food records, so a typed-totals meal (its food is hidden from the library) still adds up.
     const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), db.foods.toArray()])
     return { dayType, meals, foods: new Map(foods.map((f) => [f.id, f])) }
-  }, [id])
+  }, [id, version])
   if (!data || data.dayType.id !== id) return null
-  return <Form key={id} dayType={data.dayType} meals={data.meals} foods={data.foods} />
+  return (
+    <>
+      {changed && (
+        <StaleBanner
+          onReload={() => {
+            setVersion((v) => v + 1)
+            reset()
+          }}
+        />
+      )}
+      <Form
+        key={`${id}-${data.dayType.updatedAt}`}
+        dayType={data.dayType}
+        meals={data.meals}
+        foods={data.foods}
+        blocked={changed}
+      />
+    </>
+  )
 }

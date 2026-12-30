@@ -1,6 +1,8 @@
 import { act, fireEvent, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { db } from '../../db/db'
 import { dayLogsRepo } from '../../db/dayLogs'
+import { applyRemote } from '../../sync/records'
 import { dayTypesRepo } from '../../db/dayTypes'
 import { mealsRepo } from '../../db/meals'
 import { resetDb } from '../../test/db'
@@ -97,5 +99,41 @@ describe('useToday', () => {
       ;(call![0] as () => void)()
     })
     await waitFor(() => expect(result.current.log?.date).toBe('2026-12-31'))
+  })
+})
+
+describe('useToday with sync', () => {
+  it('reloads when a sync replaces today, and a tick lands on top of the pulled entries', async () => {
+    await seedBreakfast()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.entries.map((e) => e.name)).toEqual(['Breakfast']))
+    const local = result.current.log!
+    const breakfast = local.entries[0]
+
+    // Another device added a snack to today; this device pulls it.
+    const snack = { id: 'snack', name: 'Snack', planned: false, ticked: false, items: [] }
+    await act(async () => {
+      await applyRemote([{ kind: 'dayLog', id: local.date, data: { ...local, entries: [breakfast, snack], touched: true }, updatedAt: Date.now() + 1000 }])
+    })
+    await waitFor(() => expect(result.current.log?.entries.map((e) => e.name)).toEqual(['Breakfast', 'Snack']))
+
+    await act(() => result.current.actions.toggle(breakfast.id))
+    const stored = await dayLogsRepo.get(local.date)
+    expect(stored?.entries.map((e) => [e.name, e.ticked])).toEqual([
+      ['Breakfast', true],
+      ['Snack', false],
+    ])
+  })
+
+  it('applies an action to the stored day, not to a stale copy in memory', async () => {
+    await seedBreakfast()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.entries).toHaveLength(1))
+    const local = result.current.log!
+    // A write the hook has not seen yet (no event): e.g. another tab.
+    await db.dayLogs.put({ ...local, entries: [...local.entries, { id: 'x', name: 'Extra', planned: false, ticked: false, items: [] }] })
+    await act(() => result.current.actions.toggle(local.entries[0].id))
+    expect((await dayLogsRepo.get(local.date))?.entries.map((e) => e.name)).toEqual(['Breakfast', 'Extra'])
+    expect(result.current.log?.entries.map((e) => e.name)).toEqual(['Breakfast', 'Extra'])
   })
 })
