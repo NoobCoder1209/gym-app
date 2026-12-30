@@ -30,6 +30,19 @@ vi.mock('../../core/off', async (importOriginal) => ({
 
 const lookup = vi.mocked(lookupBarcode)
 
+const label = vi.hoisted(() => ({ pickPhoto: vi.fn(), preprocess: vi.fn(), readLabel: vi.fn() }))
+vi.mock('../../label/capture', () => ({ pickPhoto: label.pickPhoto }))
+vi.mock('../../label/preprocess', () => ({ preprocess: label.preprocess }))
+vi.mock('../../label/ocr', () => ({ readLabel: label.readLabel, OCR_READY_KEY: 'gym:ocr-ready' }))
+
+function labelReads(text: string) {
+  label.pickPhoto.mockResolvedValue(new File(['x'], 'label.jpg'))
+  label.preprocess.mockResolvedValue({ canvas: document.createElement('canvas'), thumbUrl: 'data:,', release: vi.fn() })
+  const words = text.split('\n').flatMap((l, line) => l.split(/\s+/).filter(Boolean).map((t) => ({ text: t, confidence: 95, line })))
+  label.readLabel.mockResolvedValue({ text, words })
+  Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:photo'), revokeObjectURL: vi.fn() })
+}
+
 const oatsDraft: FoodDraft = {
   name: 'Rolled oats',
   nameOriginal: 'Овесени ядки',
@@ -42,6 +55,7 @@ const oatsDraft: FoodDraft = {
 
 beforeEach(async () => {
   await resetDb()
+  localStorage.clear()
   lookup.mockReset()
 })
 
@@ -69,7 +83,7 @@ describe('ScanPage', () => {
     expect(screen.getByRole('heading', { name: 'Add food' })).toBeInTheDocument()
     expect(screen.getByLabelText('Search your foods')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Scan a barcode/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Photo of label' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Photo of label' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Enter manually' })).toBeEnabled()
   })
 
@@ -112,6 +126,106 @@ describe('ScanPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Add Rolled oats' })).toBeInTheDocument()
     expect((await foodsRepo.all())).toHaveLength(1)
     expect((await foodsRepo.byBarcode(CODE))?.incomplete).toBeUndefined()
+  })
+
+  it('a barcode that found nothing can be filled from a label photo, keeping the barcode', async () => {
+    const user = userEvent.setup()
+    lookup.mockResolvedValue({ status: 'not_found' })
+    labelReads('на 100 g\nЕнергия 1520 kJ / 363 kcal\nМазнини 9,8 g\nВъглехидрати 58 g\nВлакнини 6,1 g\nБелтъци 11 g')
+    renderScan()
+    await scan(user)
+    await screen.findByText("Not in the food database. Enter it once and it's saved")
+    await user.click(screen.getByRole('button', { name: 'Photo of label' }))
+    await user.click(await screen.findByRole('button', { name: 'Take photo' }))
+    await screen.findByRole('heading', { name: 'Check the label' })
+    await user.type(screen.getByLabelText('Name'), 'Oat biscuits')
+    await user.click(screen.getByRole('button', { name: 'Save food' }))
+    expect(await screen.findByRole('dialog', { name: 'Add Oat biscuits' })).toBeInTheDocument()
+    const saved = await foodsRepo.byBarcode(CODE)
+    expect(saved?.source).toBe('label')
+    expect(saved?.per100.kcal).toBe(363)
+  })
+
+  it('"Photo of label" from the start screen fills a new food', async () => {
+    const user = userEvent.setup()
+    labelReads('per 100 g\nEnergy 404 kcal\nFat 15 g\nCarbohydrate 57 g\nProtein 7,4 g\nFibre 3,1 g')
+    renderScan()
+    await user.click(screen.getByRole('button', { name: 'Photo of label' }))
+    await user.click(await screen.findByRole('button', { name: 'Choose from Photos' }))
+    expect(await screen.findByLabelText('kcal')).toHaveValue('404')
+  })
+
+  it('an Open Food Facts product with no nutrients offers "Photo of label" on its form', async () => {
+    const user = userEvent.setup()
+    lookup.mockResolvedValue({ status: 'found', draft: { ...oatsDraft, per100: nutrients(0), incomplete: true } })
+    labelReads('на 100 g\nЕнергия 389 kcal\nМазнини 7 g\nВъглехидрати 60 g\nБелтъци 13 g\nВлакнини 10 g')
+    renderScan()
+    await scan(user)
+    await screen.findByText(/Check these values/)
+    await user.click(screen.getByRole('button', { name: 'Photo of label' }))
+    await user.click(await screen.findByRole('button', { name: 'Take photo' }))
+    await screen.findByRole('heading', { name: 'Check the label' })
+    await user.click(screen.getByRole('button', { name: 'Save food' }))
+    await screen.findByRole('dialog', { name: 'Add Rolled oats' })
+    expect(await foodsRepo.all()).toHaveLength(1)
+    expect((await foodsRepo.byBarcode(CODE))?.per100.kcal).toBe(389)
+  })
+
+  it('gives an Open Food Facts product with only a Bulgarian name an English one before saving', async () => {
+    const user = userEvent.setup()
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ responseData: { translatedText: 'Oat flakes' }, responseStatus: 200 })))
+    lookup.mockResolvedValue({ status: 'found', draft: { ...oatsDraft, name: 'Овесени ядки', nameOriginal: 'Овесени ядки' } })
+    renderScan()
+    await scan(user)
+    expect(await screen.findByRole('dialog', { name: 'Add Oat flakes' })).toBeInTheDocument()
+    expect(await foodsRepo.byBarcode(CODE)).toMatchObject({ name: 'Oat flakes', nameOriginal: 'Овесени ядки' })
+    fetchSpy.mockRestore()
+  })
+
+  it('saves the Bulgarian name when translating fails (offline, or over the 3 s budget)', async () => {
+    const user = userEvent.setup()
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    lookup.mockResolvedValue({ status: 'found', draft: { ...oatsDraft, name: 'Овесени ядки', nameOriginal: 'Овесени ядки' } })
+    renderScan()
+    await scan(user)
+    expect(await screen.findByRole('dialog', { name: 'Add Овесени ядки' })).toBeInTheDocument()
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    fetchSpy.mockRestore()
+  })
+
+  it('waits at most 3 s for the English name before saving the product', async () => {
+    const user = userEvent.setup()
+    let asked!: () => void
+    const askedP = new Promise<void>((r) => (asked = r))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((_u, init) => {
+      asked()
+      return new Promise((_r, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+    })
+    let found!: () => void
+    lookup.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          found = () => resolve({ status: 'found', draft: { ...oatsDraft, name: 'Овесени ядки', nameOriginal: 'Овесени ядки' } })
+        }),
+    )
+    renderScan()
+    await scan(user)
+    // Fake the clock only now: Testing Library's findBy polling runs on setTimeout.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      found()
+      await askedP // not vi.waitFor: with fake timers it moves the clock on every poll
+      await vi.advanceTimersByTimeAsync(2_999)
+      expect(await foodsRepo.byBarcode(CODE)).toBeUndefined()
+      await vi.advanceTimersByTimeAsync(1)
+      await vi.waitFor(async () => expect((await foodsRepo.byBarcode(CODE))?.name).toBe('Овесени ядки'))
+    } finally {
+      vi.useRealTimers()
+      fetchSpy.mockRestore()
+    }
+    expect(await screen.findByRole('dialog', { name: 'Add Овесени ядки' })).toBeInTheDocument()
   })
 
   it('opens the form with the barcode when the product is not found', async () => {

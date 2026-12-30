@@ -24,6 +24,7 @@
   --color-accent: #3b82f6;
   --color-accent-soft: #1d2a40; /* accent-tinted chip background (today) */
   --color-accent-text: #8fb3ec; /* text on accent-soft */
+  --color-read: #2f5ea8; /* a value read from a label photo */
   --color-chip: #272b31; /* chips, secondary buttons, inputs */
   --color-line: #3a3f47; /* unticked rings, sheet handle */
   --color-tabbar: #1c1f24;

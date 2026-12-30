@@ -148,3 +148,17 @@ describe('SettingsPage after the confirmation link', () => {
     ).toBeInTheDocument()
   })
 })
+
+describe('SettingsPage name translation switch', () => {
+  it('is on by default, explains what is sent, and turns off', async () => {
+    localStorage.removeItem('gym:translate-names')
+    const user = userEvent.setup()
+    renderSettings()
+    const sw = screen.getByRole('switch', { name: 'Translate food names to English' })
+    expect(sw).toBeChecked()
+    expect(screen.getByText(/Food names with Cyrillic letters are sent to MyMemory \(Translated srl, Italy\)/)).toBeInTheDocument()
+    await user.click(sw)
+    expect(sw).not.toBeChecked()
+    expect(localStorage.getItem('gym:translate-names')).toBe('0')
+  })
+})

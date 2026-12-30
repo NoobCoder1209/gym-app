@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { formatInt } from '../../core/format'
 import { lookupBarcode, type FoodDraft } from '../../core/off'
+import { hasCyrillic } from '../../core/translate'
+import { translateName } from '../../translate/translate'
 import { entryTotals } from '../../core/nutrition'
 import type { Food } from '../../core/types'
 import { dayLogsRepo } from '../../db/dayLogs'
@@ -15,30 +17,30 @@ import { PortionSheet } from '../today/PortionSheet'
 import { useToday } from '../today/useToday'
 import type { ScannerError } from './BarcodeScanner'
 
+// The label reader (capture, preprocessing, parser, OCR glue) loads only when it's used.
+const LabelFlow = lazy(() => import('./LabelFlow').then((m) => ({ default: m.LabelFlow })))
+
 // The decoder is large; load it only when the camera opens.
 const BarcodeScanner = lazy(() => import('./BarcodeScanner').then((m) => ({ default: m.BarcodeScanner })))
 
 const SOURCE_LIBRARY = 'From your foods'
 const SOURCE_OFF = 'From the barcode, saved to your foods'
 const SOURCE_SAVED = 'Saved to your foods'
+const SOURCE_LABEL = 'Read from the label, saved to your foods'
 
 type Step =
   | { kind: 'home' }
   | { kind: 'camera'; error?: ScannerError }
   | { kind: 'looking'; code: string }
   | { kind: 'form'; initial?: FoodFormInitial; notice?: string }
+  | { kind: 'label'; initial?: FoodFormInitial }
   | { kind: 'portion'; food: Food; source: string; lastGrams?: number }
   | { kind: 'target'; food: Food; grams: number }
 
-function AltButtons({ onManual }: { onManual: () => void }) {
+function AltButtons({ onManual, onLabel }: { onManual: () => void; onLabel: () => void }) {
   return (
     <div className="mt-3 flex gap-2">
-      <button
-        type="button"
-        disabled
-        title="Coming with label reading"
-        className="min-h-11 flex-1 rounded-xl bg-chip text-[13px] font-semibold disabled:opacity-45"
-      >
+      <button type="button" onClick={onLabel} className="min-h-11 flex-1 rounded-xl bg-chip text-[13px] font-semibold">
         Photo of label
       </button>
       <button type="button" onClick={onManual} className="min-h-11 flex-1 rounded-xl bg-chip text-[13px] font-semibold">
@@ -163,9 +165,17 @@ export function ScanPage() {
     const r = await lookupBarcode(code, undefined, abort.signal)
     if (stale()) return
     if (r.status === 'found') {
-      const saved = await foodsRepo.put(r.draft)
+      // A product whose only name is Bulgarian gets an English one, within the same "Looking up"
+      // step (3 s at most). On timeout the Bulgarian name is saved; a later edit retries.
+      let draft = r.draft
+      if (hasCyrillic(draft.name) && (!draft.nameOriginal || draft.nameOriginal === draft.name)) {
+        const en = await translateName(draft.name, undefined, { timeoutMs: 3_000 })
+        if (stale()) return
+        if (en) draft = { ...draft, name: en, nameOriginal: draft.nameOriginal ?? draft.name }
+      }
+      const saved = await foodsRepo.put(draft)
       if (stale()) return
-      if (r.draft.incomplete) {
+      if (draft.incomplete) {
         // Keep the incomplete flag on the form so it asks the owner to check the values.
         setStep({ kind: 'form', initial: { ...saved, incomplete: true } })
         return
@@ -195,6 +205,20 @@ export function ScanPage() {
   const home = () => go({ kind: 'home' })
   const manual = () => go({ kind: 'form', initial: { source: 'manual' } })
 
+  if (step.kind === 'label') {
+    const initial = step.initial
+    return (
+      <Suspense fallback={<p className="px-5 pt-5 text-[14px] text-muted">Opening the label reader…</p>}>
+        <LabelFlow
+          initial={initial}
+          onBack={home}
+          onManual={() => go({ kind: 'form', initial: initial ?? { source: 'manual' } })}
+          onSaved={(food) => void openPortion(food, SOURCE_LABEL)}
+        />
+      </Suspense>
+    )
+  }
+
   if (step.kind === 'form') {
     return (
       <>
@@ -212,6 +236,16 @@ export function ScanPage() {
           </h1>
         </header>
         <div className="px-5 pt-4 pb-6">
+          {/* A barcode that found nothing, or a product without nutrients: read them off the pack. */}
+          {(step.initial?.barcode || step.initial?.incomplete) && (
+            <button
+              type="button"
+              onClick={() => go({ kind: 'label', initial: step.initial })}
+              className="mb-4 min-h-11 w-full rounded-xl bg-chip text-[14px] font-semibold"
+            >
+              Photo of label
+            </button>
+          )}
           <FoodForm
             initial={step.initial}
             notice={step.notice}
@@ -251,7 +285,7 @@ export function ScanPage() {
         </>
       )}
 
-      <AltButtons onManual={manual} />
+      <AltButtons onManual={manual} onLabel={() => go({ kind: 'label' })} />
 
       {step.kind === 'camera' && (
         <CameraOverlay
