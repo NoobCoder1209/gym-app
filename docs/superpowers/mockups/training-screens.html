@@ -1,0 +1,197 @@
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  .grp{margin-top:26px}
+  .phones{display:flex;gap:26px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+  .pick{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:18px;border:2px solid transparent;transition:border-color .2s}
+  .pick.selected{border-color:#3b82f6}
+  .pick h3{margin:4px 0 0}
+  .pick p{margin:0;max-width:290px;font-size:13px;opacity:.8;text-align:center}
+  .ph{width:300px;height:640px;border-radius:40px;overflow:hidden;position:relative;box-shadow:0 24px 60px rgba(0,0,0,.4);border:7px solid #050607;background:#16181c;color:#e9ebee;font-family:Manrope,sans-serif;font-size:14px}
+  .pad{padding:20px 18px 0}
+  .back{color:#3b82f6;font-size:14px;font-weight:600}
+  .h1{font-size:26px;font-weight:800;letter-spacing:-.03em;margin-top:6px}
+  .sub{font-size:13px;color:#7d848e;margin-top:2px}
+  .tabs{position:absolute;left:0;right:0;bottom:0;height:66px;background:#1c1f24;border-top:1px solid #272b31;display:flex;align-items:center;justify-content:space-around;font-size:10px;color:#7d848e;padding-bottom:6px}
+  .tabs .scan{width:52px;height:52px;border-radius:18px;background:#3b82f6;margin-top:-26px}
+  .tabs span.on{color:#e9ebee}
+  .row{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #23262c}
+  .day{width:38px;font-weight:700;font-size:13px;color:#a7adb5}
+  .row.today .day{color:#3b82f6}
+  .chip{padding:6px 11px;border-radius:10px;background:#272b31;font-weight:700;font-size:13px}
+  .chip.rest{background:transparent;border:1.5px dashed #3a3f47;color:#a7adb5}
+  .chip.acc{background:#1d2a40;color:#8fb3ec}
+  .row .r{margin-left:auto;font-size:12px;color:#7d848e;text-align:right}
+  .tag{display:inline-block;font-size:10px;font-weight:700;color:#3b82f6;margin-left:6px}
+  .strip{display:flex;gap:6px;margin-top:14px}
+  .strip div{flex:1;border-radius:12px;background:#1f2329;padding:8px 0;text-align:center;font-size:11px;color:#a7adb5}
+  .strip div b{display:block;font-size:12px;color:#e9ebee;margin-top:3px}
+  .strip .sel{background:#3b82f6;color:#dbe8ff}
+  .strip .sel b{color:#fff}
+  .strip .rest b{color:#7d848e}
+  .card{margin-top:14px;background:#1f2329;border-radius:18px;padding:14px 16px;border:1px solid #2b3038}
+  .card .t{display:flex;justify-content:space-between;align-items:baseline}
+  .card .t b{font-size:19px}
+  .card .t span{font-size:12px;color:#7d848e}
+  .ex{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid #2b3038;font-size:14px}
+  .ex:last-child{border-bottom:0}
+  .ex span{color:#a7adb5;font-variant-numeric:tabular-nums}
+  .btn{margin-top:12px;text-align:center;padding:12px;border-radius:12px;background:#272b31;font-weight:700;font-size:14px}
+  .btn.pri{background:#3b82f6;color:#fff}
+  .ring{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:20px}
+  .ring div{width:78px;height:78px;border-radius:20px;background:#1f2329;border:1px solid #2b3038;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700}
+  .ring div small{font-size:10px;color:#7d848e;font-weight:500;margin-top:3px}
+  .ring .now{border:2px solid #3b82f6}
+  .ring .rst{border:1.5px dashed #3a3f47;background:transparent;color:#a7adb5}
+  .arrow{font-size:12px;color:#7d848e;text-align:center;margin-top:12px}
+  .prog{display:flex;align-items:center;gap:10px;margin-top:12px}
+  .prog .bar{flex:1;height:6px;border-radius:3px;background:#262a30;overflow:hidden}
+  .prog .bar i{display:block;height:100%;width:33%;background:#3b82f6}
+  .prog span{font-size:12px;color:#a7adb5}
+  .xrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #23262c}
+  .tick{width:22px;height:22px;border-radius:50%;border:2px solid #3a3f47;flex:none}
+  .xrow.done .tick{background:#3b82f6;border-color:#3b82f6;box-shadow:inset 0 0 0 4px #16181c}
+  .xrow.done .n{color:#7d848e}
+  .xrow .n{font-weight:600;font-size:15px}
+  .xrow .s{font-size:12px;color:#7d848e;margin-top:2px}
+  .xrow .k{margin-left:auto;font-size:13px;color:#a7adb5;font-variant-numeric:tabular-nums}
+  .big{margin-top:16px;background:#1f2329;border-radius:22px;padding:18px;border:1px solid #2b3038}
+  .big .cap{font-size:12px;color:#7d848e}
+  .big .nm{font-size:26px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
+  .big .tgt{font-size:14px;color:#a7adb5;margin-top:2px}
+  .dots{display:flex;gap:10px;margin-top:16px}
+  .dots div{flex:1;height:52px;border-radius:14px;background:#272b31;display:flex;align-items:center;justify-content:center;font-weight:700;color:#a7adb5}
+  .dots .d{background:#3b82f6;color:#fff}
+  .nextl{margin-top:14px;font-size:13px;color:#7d848e}
+  .nextl b{color:#e9ebee}
+  .cardx{margin-top:10px;background:#1f2329;border-radius:16px;padding:12px 14px}
+  .cardx .t{display:flex;justify-content:space-between;font-weight:700}
+  .cardx .t span{font-weight:500;color:#7d848e;font-size:12px}
+  .sets{display:flex;gap:6px;margin-top:9px}
+  .sets i{flex:1;height:30px;border-radius:9px;background:#272b31;font-style:normal;display:flex;align-items:center;justify-content:center;font-size:12px;color:#a7adb5;font-weight:600}
+  .sets i.d{background:#1d2a40;color:#8fb3ec}
+  .cardx.done{opacity:.55}
+</style>
+
+<h2>Training: two screens to pick</h2>
+<p class="subtitle">Top row: how you set your week. Bottom row: what the session looks like at the gym. Pick one of each, or tell me what to mix.</p>
+
+<div class="grp"><h3>Your week (in Plan)</h3>
+<div class="phones">
+
+<div class="pick" data-choice="week-a" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="back">‹ Plan</div>
+    <div class="h1">Weekly schedule</div>
+    <div class="sub">Tap a day to change its session</div>
+    <div style="margin-top:10px">
+      <div class="row"><div class="day">Mon</div><div class="chip">Chest</div><div class="r">2,450 kcal<br>6 exercises</div></div>
+      <div class="row today"><div class="day">Tue<span class="tag">today</span></div><div class="chip acc">Back</div><div class="r">2,450 kcal<br>6 exercises</div></div>
+      <div class="row"><div class="day">Wed</div><div class="chip rest">Rest</div><div class="r">2,150 kcal</div></div>
+      <div class="row"><div class="day">Thu</div><div class="chip">Legs</div><div class="r">2,450 kcal<br>5 exercises</div></div>
+      <div class="row"><div class="day">Fri</div><div class="chip">Arms</div><div class="r">2,450 kcal<br>6 exercises</div></div>
+      <div class="row"><div class="day">Sat</div><div class="chip">Shoulders</div><div class="r">2,450 kcal<br>5 exercises</div></div>
+      <div class="row"><div class="day">Sun</div><div class="chip rest">Rest</div><div class="r">2,150 kcal</div></div>
+    </div>
+  </div>
+  <div class="tabs"><span>Today</span><span>Calendar</span><div class="scan"></div><span class="on">Plan</span><span>Settings</span></div></div>
+  <h3>A. The week as a list</h3>
+  <p>Seven rows, Monday to Sunday. Everything is visible at once and one tap changes a day.</p>
+</div>
+
+<div class="pick" data-choice="week-b" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="back">‹ Plan</div>
+    <div class="h1">Weekly schedule</div>
+    <div class="strip">
+      <div>Mon<b>Chest</b></div><div class="sel">Tue<b>Back</b></div><div class="rest">Wed<b>Rest</b></div><div>Thu<b>Legs</b></div><div>Fri<b>Arms</b></div><div>Sat<b>Sh.</b></div><div class="rest">Sun<b>Rest</b></div>
+    </div>
+    <div class="card">
+      <div class="t"><b>Tuesday: Back</b><span>2,450 kcal</span></div>
+      <div class="ex">Lat pulldown<span>4 × 10</span></div>
+      <div class="ex">Barbell row<span>4 × 8</span></div>
+      <div class="ex">Seated cable row<span>3 × 12</span></div>
+      <div class="ex">Deadlift<span>3 × 5</span></div>
+      <div class="ex">+ 2 more</div>
+    </div>
+    <div class="btn">Change Tuesday's session</div>
+  </div>
+  <div class="tabs"><span>Today</span><span>Calendar</span><div class="scan"></div><span class="on">Plan</span><span>Settings</span></div></div>
+  <h3>B. Day strip and detail</h3>
+  <p>The week as a strip of seven pills. Tap a day to see its exercises right below and change it.</p>
+</div>
+
+<div class="pick" data-choice="week-c" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="back">‹ Plan</div>
+    <div class="h1">Training rotation</div>
+    <div class="sub">Repeats in this order, whatever the weekday</div>
+    <div class="ring">
+      <div>Chest<small>day 1</small></div><div class="now">Back<small>day 2, today</small></div><div class="rst">Rest<small>day 3</small></div>
+      <div>Legs<small>day 4</small></div><div>Arms<small>day 5</small></div><div class="rst">Rest<small>day 6</small></div>
+    </div>
+    <div class="arrow">After day 6 it starts again at day 1</div>
+    <div class="btn">Edit the order</div>
+    <div class="btn">Skip to the next day</div>
+  </div>
+  <div class="tabs"><span>Today</span><span>Calendar</span><div class="scan"></div><span class="on">Plan</span><span>Settings</span></div></div>
+  <h3>C. A rotation, not weekdays</h3>
+  <p>A cycle that repeats (chest, back, rest, legs…) regardless of the weekday. Missing a day pushes the plan back instead of skipping a muscle group.</p>
+</div>
+</div></div>
+
+<div class="grp"><h3>At the gym (from Today → Start)</h3>
+<div class="phones">
+
+<div class="pick" data-choice="gym-a" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="back">‹ Today</div>
+    <div class="h1">Back</div>
+    <div class="prog"><div class="bar"><i></i></div><span>2 of 6 done</span></div>
+    <div style="margin-top:6px">
+      <div class="xrow done"><div class="tick"></div><div><div class="n">Lat pulldown</div><div class="s">Cable area</div></div><div class="k">4 × 10</div></div>
+      <div class="xrow done"><div class="tick"></div><div><div class="n">Barbell row</div><div class="s">Free weights</div></div><div class="k">4 × 8</div></div>
+      <div class="xrow"><div class="tick"></div><div><div class="n">Seated cable row</div></div><div class="k">3 × 12</div></div>
+      <div class="xrow"><div class="tick"></div><div><div class="n">Deadlift</div></div><div class="k">3 × 5</div></div>
+      <div class="xrow"><div class="tick"></div><div><div class="n">Face pull</div></div><div class="k">3 × 15</div></div>
+      <div class="xrow"><div class="tick"></div><div><div class="n">Back extension</div></div><div class="k">3 × 12</div></div>
+    </div>
+    <div class="btn pri">Finish session</div>
+  </div></div>
+  <h3>A. Checklist</h3>
+  <p>The same look as your meals on Today: tick each exercise as you finish it. Simple and fast. (The gray area line is for the gym map later.)</p>
+</div>
+
+<div class="pick" data-choice="gym-b" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="back">‹ Today</div>
+    <div class="h1">Back</div>
+    <div class="prog"><div class="bar"><i style="width:40%"></i></div><span>exercise 3 of 6</span></div>
+    <div class="big">
+      <div class="cap">Now</div>
+      <div class="nm">Seated cable row</div>
+      <div class="tgt">3 sets × 12 reps</div>
+      <div class="dots"><div class="d">1</div><div>2</div><div>3</div></div>
+    </div>
+    <div class="nextl">Next: <b>Deadlift</b>, 3 × 5</div>
+    <div class="btn">Skip this exercise</div>
+    <div class="btn">See all exercises</div>
+  </div></div>
+  <h3>B. One at a time</h3>
+  <p>A big card for the current exercise. Tap a set box after each set, and it moves to the next exercise by itself. Made for using one-handed between sets.</p>
+</div>
+
+<div class="pick" data-choice="gym-c" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="back">‹ Today</div>
+    <div class="h1">Back</div>
+    <div class="sub">Tap a set when it's done</div>
+    <div class="cardx done"><div class="t">Lat pulldown<span>4 × 10</span></div><div class="sets"><i class="d">✓</i><i class="d">✓</i><i class="d">✓</i><i class="d">✓</i></div></div>
+    <div class="cardx"><div class="t">Barbell row<span>4 × 8</span></div><div class="sets"><i class="d">✓</i><i class="d">✓</i><i>3</i><i>4</i></div></div>
+    <div class="cardx"><div class="t">Seated cable row<span>3 × 12</span></div><div class="sets"><i>1</i><i>2</i><i>3</i></div></div>
+    <div class="cardx"><div class="t">Deadlift<span>3 × 5</span></div><div class="sets"><i>1</i><i>2</i><i>3</i></div></div>
+    <div class="cardx"><div class="t">Face pull<span>3 × 15</span></div><div class="sets"><i>1</i><i>2</i><i>3</i></div></div>
+  </div></div>
+  <h3>C. Sets on every card</h3>
+  <p>Every exercise shows its sets as boxes to tap, so you see the whole session and exactly where you are. This is ready for logging weight per set later.</p>
+</div>
+</div></div>
