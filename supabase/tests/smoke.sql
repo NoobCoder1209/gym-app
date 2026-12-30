@@ -35,6 +35,16 @@ begin
     raise exception 'check 2 failed: an equal or older updated_at must keep the server copy';
   end if;
 
+  -- Plan 3 kinds are accepted, and an unknown kind is still rejected.
+  written := public.push_records('[{"kind":"session","id":"s1","data":{"v":1},"updated_at":1},{"kind":"schedule","id":"week","data":{"v":1},"updated_at":1}]');
+  if written <> 2 then raise exception 'session and schedule pushes should write 2 rows, wrote %', written; end if;
+  begin
+    perform public.push_records('[{"kind":"bogus","id":"x","data":{},"updated_at":1}]');
+    raise exception 'an unknown kind must be rejected';
+  exception when check_violation then
+    null; -- expected
+  end;
+
   -- The same record twice in one batch: the newest is kept.
   written := public.push_records(
     '[{"kind":"meal","id":"twice","data":{"v":"old"},"updated_at":1},{"kind":"meal","id":"twice","data":{"v":"new"},"updated_at":2}]'
