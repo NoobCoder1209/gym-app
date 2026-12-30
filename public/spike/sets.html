@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Set logging test</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: #16181c; color: #e9ebee; font: 16px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px 18px 40px; }
+  .banner { font-size: 12px; color: #fcd34d; background: #3a3016; border-radius: 10px; padding: 8px 10px; margin-bottom: 14px; }
+  h1 { font-size: 30px; margin: 6px 0 2px; letter-spacing: -.5px; }
+  .muted { color: #8e949c; font-size: 14px; }
+  button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+  .back { color: #3b82f6; font-size: 16px; min-height: 44px; }
+  .list { margin-top: 14px; }
+  .item { display: flex; align-items: center; justify-content: space-between; width: 100%; min-height: 56px; border-bottom: 1px solid #262a30; text-align: left; }
+  .item .sub { font-size: 13px; color: #8e949c; }
+  .chev { color: #4b525b; font-size: 20px; }
+  .done { color: #22c55e; font-size: 13px; }
+  .section { margin: 22px 0 6px; font-size: 13px; color: #8e949c; }
+  .set { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 48px; border-bottom: 1px solid #262a30; }
+  .set .n { color: #8e949c; width: 56px; }
+  .set .v { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; flex: 1; }
+  .set .x { color: #f87171; font-size: 14px; min-width: 44px; min-height: 44px; }
+  .last .v { color: #8e949c; font-weight: 500; }
+  .entry { display: flex; gap: 10px; margin-top: 16px; align-items: flex-end; }
+  .field { flex: 1; }
+  .field label { display: block; font-size: 13px; color: #8e949c; margin-bottom: 4px; }
+  .field input { width: 100%; font: 600 24px/1 -apple-system, system-ui, sans-serif; color: #e9ebee; background: #1f2329; border: 1px solid #2b3038; border-radius: 12px; padding: 12px; font-variant-numeric: tabular-nums; }
+  .field input:focus { outline: none; border-color: #3b82f6; }
+  .add { width: 100%; margin-top: 12px; background: #3b82f6; color: #fff; font-weight: 600; font-size: 17px; border-radius: 14px; min-height: 52px; }
+  .rest { position: fixed; left: 18px; right: 18px; bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 444px; margin: 0 auto; background: #1d2a40; border: 1px solid #2f5ea8; color: #cfe0ff; border-radius: 14px; padding: 12px 14px; display: none; justify-content: space-between; align-items: center; }
+  .rest b { font-size: 22px; font-variant-numeric: tabular-nums; }
+  .rest button { color: #8fb3ec; font-weight: 600; min-height: 44px; padding: 0 6px; }
+  .total { margin-top: 18px; font-size: 14px; color: #8e949c; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="rest" id="rest"><div>Rest <b id="restTime">1:30</b></div><div><button id="rest30">+30 s</button> <button id="restSkip">Skip</button></div></div>
+<script>
+// Throwaway test page for trying out set logging. Not part of the app; it keeps its own data
+// in this page's localStorage (key below) and never touches the app's database.
+const KEY = 'gym-spike-sets-v1'
+const SESSION = [
+  { id: 'lat', name: 'Lat pulldown', plan: '4 × 10', last: [[55, 10], [55, 10], [55, 9], [55, 8]] },
+  { id: 'row', name: 'Barbell row', plan: '4 × 8', last: [[60, 8], [60, 8], [60, 8], [60, 7]] },
+  { id: 'cable', name: 'Seated cable row', plan: '3 × 12', last: [[45, 12], [45, 12], [45, 11]] },
+  { id: 'dead', name: 'Deadlift', plan: '3 × 5', last: [[100, 5], [100, 5], [100, 4]] },
+]
+let state = JSON.parse(localStorage.getItem(KEY) || '{}') // { [id]: [[kg, reps], ...] }
+let open = null
+const save = () => localStorage.setItem(KEY, JSON.stringify(state))
+const fmt = ([kg, reps]) => `${String(kg).replace('.', ',')} kg × ${reps}`
+const num = (s) => Number(String(s).replace(',', '.'))
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+
+function render() {
+  const app = document.getElementById('app')
+  const banner = '<div class="banner">Test version: try it and tell me what to change. Nothing here goes into your app.</div>'
+  if (!open) {
+    app.innerHTML = banner + '<h1>Back</h1><div class="muted">Tap an exercise to log your sets</div><div class="list">' +
+      SESSION.map((e) => {
+        const sets = state[e.id] || []
+        const sub = sets.length ? `${sets.length} sets logged` : `Plan ${e.plan} · last ${fmt(e.last[0])}`
+        return `<button class="item" data-open="${e.id}"><div>${esc(e.name)}<div class="sub">${sub}</div></div>${sets.length ? '<span class="done">✓</span>' : '<span class="chev">›</span>'}</button>`
+      }).join('') + '</div>' + totalHtml()
+  } else {
+    const e = SESSION.find((x) => x.id === open)
+    const sets = state[e.id] || []
+    const next = sets[sets.length - 1] || e.last[Math.min(sets.length, e.last.length - 1)]
+    app.innerHTML = banner + `<button class="back" data-back>‹ Back</button><h1>${esc(e.name)}</h1><div class="muted">Plan ${e.plan}</div>` +
+      '<div class="section">Today</div>' +
+      (sets.length ? sets.map((s, i) => `<div class="set"><span class="n">Set ${i + 1}</span><span class="v">${fmt(s)}</span><button class="x" data-del="${i}" aria-label="Delete set ${i + 1}">Delete</button></div>`).join('') : '<div class="muted">No sets yet</div>') +
+      `<div class="entry"><div class="field"><label for="kg">kg</label><input id="kg" inputmode="decimal" value="${String(next[0]).replace('.', ',')}"></div><div class="field"><label for="reps">reps</label><input id="reps" inputmode="numeric" value="${next[1]}"></div></div>` +
+      `<button class="add" data-add>Add set ${sets.length + 1}</button>` +
+      '<div class="section">Last time</div>' +
+      e.last.map((s, i) => `<div class="set last"><span class="n">Set ${i + 1}</span><span class="v">${fmt(s)}</span></div>`).join('')
+  }
+}
+
+function totalHtml() {
+  const vol = Object.values(state).flat().reduce((t, [kg, reps]) => t + kg * reps, 0)
+  return vol ? `<div class="total">Volume so far: ${Math.round(vol).toLocaleString('en-US')} kg</div>` : ''
+}
+
+let timer = null, left = 0
+function startRest(s = 90) {
+  left = s; clearInterval(timer)
+  const el = document.getElementById('rest'); el.style.display = 'flex'
+  const tick = () => {
+    document.getElementById('restTime').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+    if (left-- <= 0) { clearInterval(timer); el.style.display = 'none'; navigator.vibrate?.(200) }
+  }
+  tick(); timer = setInterval(tick, 1000)
+}
+document.getElementById('rest30').onclick = () => { left += 30 }
+document.getElementById('restSkip').onclick = () => { left = 0 }
+
+document.addEventListener('click', (ev) => {
+  const t = ev.target.closest('button'); if (!t) return
+  if (t.dataset.open) { open = t.dataset.open; render(); scrollTo(0, 0) }
+  else if ('back' in t.dataset) { open = null; render() }
+  else if (t.dataset.del !== undefined) { state[open].splice(Number(t.dataset.del), 1); save(); render() }
+  else if ('add' in t.dataset) {
+    const kg = num(document.getElementById('kg').value), reps = num(document.getElementById('reps').value)
+    if (!(kg >= 0) || !(reps > 0)) return
+    ;(state[open] ||= []).push([kg, Math.round(reps)]); save(); render(); startRest()
+  }
+})
+render()
+</script>
+</body>
+</html>
