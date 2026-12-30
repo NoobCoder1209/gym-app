@@ -16,3 +16,4 @@ credentials.*
 dev-dist/
 .playwright-mcp/
 supabase/.temp/
+public/tesseract/
