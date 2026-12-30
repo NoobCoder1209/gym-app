@@ -203,7 +203,7 @@ export function useToday() {
       },
       /** Today's training: a session id makes it a training day with that session, null a rest day. */
       setTodaySession: async (sessionId: string | null) => {
-        const { fn, dayType } = await sessionChange(sessionId, current.current?.dayType ?? 'training')
+        const { fn, dayType } = await sessionChange(sessionId)
         await apply(fn, dayType)
       },
       switchDayType: async (id: DayTypeId, swapMeals: boolean) => {
