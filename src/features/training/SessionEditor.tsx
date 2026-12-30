@@ -100,7 +100,7 @@ function Fields({
           {parsed.map((r, i) => {
             const label = r.name.trim() || `exercise ${i + 1}`
             const field = (invalid: boolean) =>
-              `min-h-11 rounded-xl border bg-chip px-2.5 tabular-nums outline-none ${
+              `min-h-11 rounded-xl border bg-chip px-2.5 text-[15px] text-text tabular-nums outline-none ${
                 invalid ? 'border-warn' : 'border-transparent focus:border-accent'
               }`
             return (
