@@ -5,11 +5,12 @@ import type { Nutrients } from '../../core/types'
 import { StackedBar } from '../shared/MacroBars'
 import { longDay, shortDay, trainingLine } from './dayText'
 
-const FIGURES: { key: keyof Nutrients; unit: string }[] = [
-  { key: 'kcal', unit: 'kcal' },
-  { key: 'protein', unit: 'g protein' },
-  { key: 'carbs', unit: 'g carbs' },
-  { key: 'fat', unit: 'g fat' },
+/** Each figure reads "164 of 160 g protein": the value over "of 160 g" over "protein". */
+const FIGURES: { key: keyof Nutrients; unit: string; label: string }[] = [
+  { key: 'kcal', unit: 'kcal', label: 'kcal' },
+  { key: 'protein', unit: 'g', label: 'protein' },
+  { key: 'carbs', unit: 'g', label: 'carbs' },
+  { key: 'fat', unit: 'g', label: 'fat' },
 ]
 
 /**
@@ -44,8 +45,10 @@ export function DayCard({ summary, onOpen }: { summary: DaySummary; onOpen: () =
                   <span key={f.key} className="block">
                     <b className="block text-[15px] font-bold text-text tabular-nums">{formatInt(summary.eaten[f.key])}</b>{' '}
                     <span className="block">
-                      of {formatInt(targets[f.key])} {f.unit}
-                    </span>
+                      of {formatInt(targets[f.key])}
+                      {f.unit === 'kcal' ? '' : ' g'}
+                    </span>{' '}
+                    <span className="block">{f.label}</span>
                   </span>
                 ))}
               </span>

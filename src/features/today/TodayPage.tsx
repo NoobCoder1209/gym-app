@@ -8,6 +8,7 @@ import type { DayLog, DayType, DayTypeId, LogEntry, Meal, Nutrients } from '../.
 import { db } from '../../db/db'
 import { mealsRepo } from '../../db/meals'
 import { DAY_TYPE_NAMES } from '../shared/dayTypeNames'
+import { ExtraMark, TickMark } from '../shared/DayParts'
 import { PlusIcon } from '../shared/icons'
 import { MacroFigures, MacroStripe, StackedBar } from '../shared/MacroBars'
 import { Button, ConfirmSheet, Sheet } from '../shared/ui'
@@ -49,15 +50,11 @@ function EntryRow({ entry, onToggle, onOpen }: { entry: LogEntry; onToggle: () =
           onClick={onToggle}
           className="-m-3 flex size-11 items-center justify-center"
         >
-          <span
-            className={`block size-5 rounded-full border-2 transition-colors ${
-              entry.ticked ? 'border-accent bg-accent shadow-[inset_0_0_0_4px_var(--color-bg)]' : 'border-line'
-            }`}
-          />
+          <TickMark ticked={entry.ticked} />
         </button>
       ) : (
-        <span className="flex size-5 items-center justify-center text-accent" title="Extra, counted as eaten">
-          <PlusIcon size={16} strokeWidth={2.6} />
+        <span title="Extra, counted as eaten">
+          <ExtraMark />
         </span>
       )}
       <button type="button" onClick={onOpen} aria-label={`Options for ${entry.name}`} className="min-w-0 py-2 text-left">

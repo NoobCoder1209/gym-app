@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { localDate } from '../../core/date'
 import { BAND_WORDS, dayLabel, daySummary, monthBounds, monthGrid, type Band, type DaySummary } from '../../core/history'
-import { WEEKDAYS_SHORT, weekdayIndex } from '../../core/training'
+import { WEEKDAYS_SHORT } from '../../core/training'
 import type { DayLog, DayTypeId, Nutrients } from '../../core/types'
 import { dayLogsRepo } from '../../db/dayLogs'
 import { dayTypesRepo } from '../../db/dayTypes'
@@ -11,6 +11,7 @@ import { ChevronLeft, ChevronRight } from '../shared/icons'
 import { PageHeader } from '../shared/ui'
 import { useLoad } from '../shared/useLoad'
 import { DayCard } from './DayCard'
+import { isRealDate } from './dayText'
 
 const MONTH = /^(\d{4})-(\d{2})$/
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -37,15 +38,6 @@ function shiftMonth(month: string, by: number): string {
   const [y, m] = month.split('-').map(Number)
   const i = y * 12 + (m - 1) + by
   return `${Math.floor(i / 12)}-${pad((i % 12) + 1)}`
-}
-
-function isRealDate(d: string): boolean {
-  try {
-    weekdayIndex(d)
-    return true
-  } catch {
-    return false
-  }
 }
 
 const monthTitle = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
