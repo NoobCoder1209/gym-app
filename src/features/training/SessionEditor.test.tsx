@@ -126,3 +126,21 @@ describe('Training sessions pages', () => {
     expect(await sessionsRepo.all()).toEqual([])
   })
 })
+
+describe('SessionEditor focus', () => {
+  it('keeps focus when a move button becomes disabled', async () => {
+    const user = userEvent.setup()
+    const back = await sessionsRepo.put({
+      name: 'Back',
+      exercises: [
+        { id: 'x1', name: 'Row', sets: 4, reps: 8 },
+        { id: 'x2', name: 'Pulldown', sets: 3, reps: 10 },
+      ],
+    })
+    render(<SessionEditor session={back} onSaved={() => {}} />)
+    await user.click(screen.getByRole('button', { name: 'Move Pulldown up' }))
+    // Pulldown is now first, so its "up" button is disabled: focus moves to its "down" button.
+    expect(screen.getByRole('button', { name: 'Move Pulldown up' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Move Pulldown down' })).toHaveFocus()
+  })
+})

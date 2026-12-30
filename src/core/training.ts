@@ -3,14 +3,19 @@ import type { DayTypeId, LoggedSession, TrainingSession, WeekSchedule } from './
 const DATE = /^(\d{4})-(\d{2})-(\d{2})$/
 
 /**
- * 0 = Monday … 6 = Sunday for a local date string. Computed from the date's own parts at UTC
- * noon-free midnight, so time zones and daylight saving can't shift it.
+ * 0 = Monday … 6 = Sunday for a local date string. Computed from the date's own parts in UTC,
+ * so time zones and daylight saving can't shift it. Throws on a malformed or impossible date.
  */
 export function weekdayIndex(date: string): number {
   const m = DATE.exec(date)
   if (!m) throw new Error(`Not a YYYY-MM-DD date: ${date}`)
-  const [, y, mo, d] = m
-  return (new Date(Date.UTC(Number(y), Number(mo) - 1, Number(d))).getUTCDay() + 6) % 7
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  const t = new Date(Date.UTC(y, mo - 1, d))
+  // Date.UTC rolls 2026-02-31 over into March: a date that changed doesn't exist.
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) {
+    throw new Error(`Not a real date: ${date}`)
+  }
+  return (t.getUTCDay() + 6) % 7
 }
 
 export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']

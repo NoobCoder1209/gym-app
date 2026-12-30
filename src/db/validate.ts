@@ -62,10 +62,12 @@ export function checkDayLog(l: unknown) {
   const session = (l as Record<string, unknown>).session
   if (session !== undefined) {
     check(isObj(session) && isText(session.sessionId) && typeof session.name === 'string', 'day session')
-    for (const x of list((session as Record<string, unknown>).exercises, 'day session exercises')) {
+    const exercises = list((session as Record<string, unknown>).exercises, 'day session exercises')
+    for (const x of exercises) {
       checkExercise(x)
       check(typeof (x as Record<string, unknown>).done === 'boolean', 'day session exercise')
     }
+    checkUniqueIds(exercises, 'day session exercises')
   }
 }
 
@@ -79,7 +81,15 @@ function checkExercise(x: unknown) {
 export function checkSession(s: unknown) {
   check(isObj(s) && isText(s.id) && typeof s.name === 'string', 'training session')
   check(optionalNumber((s as Record<string, unknown>).deletedAt), 'training session')
-  for (const x of list((s as Record<string, unknown>).exercises, 'session exercises')) checkExercise(x)
+  const exercises = list((s as Record<string, unknown>).exercises, 'session exercises')
+  exercises.forEach(checkExercise)
+  checkUniqueIds(exercises, 'session exercises')
+}
+
+/** Exercises are matched by id (ticks, "Update from session"), so an id may appear only once. */
+function checkUniqueIds(items: unknown[], what: string) {
+  const ids = items.map((x) => (x as { id: string }).id)
+  check(new Set(ids).size === ids.length, what)
 }
 
 export function checkSchedule(w: unknown) {

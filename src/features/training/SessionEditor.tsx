@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { newId } from '../../core/id'
 import type { Exercise, TrainingSession } from '../../core/types'
 import { db } from '../../db/db'
@@ -62,12 +62,26 @@ function Fields({
     name.trim() !== '' && parsed.every((r) => r.name.trim() !== '' && r.setsN !== null && r.repsN !== null)
 
   const edit = (id: string, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)))
-  const move = (i: number, by: -1 | 1) =>
+  const moveButtons = useRef(new Map<string, HTMLButtonElement | null>())
+  const move = (i: number, by: -1 | 1) => {
+    const id = rows[i].id
+    const to = i + by
     setRows((rs) => {
       const next = [...rs]
       ;[next[i], next[i + by]] = [next[i + by], next[i]]
       return next
     })
+    // At the top (or bottom) the pressed button turns disabled and would drop focus: keep it on
+    // the same row's other move button.
+    const atEdge = by === -1 ? to === 0 : to === rows.length - 1
+    if (atEdge) focusNext.current = `${id}:${by === -1 ? 'down' : 'up'}`
+  }
+  const focusNext = useRef<string | null>(null)
+  useEffect(() => {
+    if (!focusNext.current) return
+    moveButtons.current.get(focusNext.current)?.focus()
+    focusNext.current = null
+  }, [rows])
 
   async function save() {
     if (!valid || saving || blocked) return
@@ -115,6 +129,9 @@ function Fields({
                   />
                   <button
                     type="button"
+                    ref={(el) => {
+                      moveButtons.current.set(`${r.id}:up`, el)
+                    }}
                     aria-label={`Move ${label} up`}
                     disabled={i === 0}
                     onClick={() => move(i, -1)}
@@ -124,6 +141,9 @@ function Fields({
                   </button>
                   <button
                     type="button"
+                    ref={(el) => {
+                      moveButtons.current.set(`${r.id}:down`, el)
+                    }}
                     aria-label={`Move ${label} down`}
                     disabled={i === rows.length - 1}
                     onClick={() => move(i, 1)}

@@ -95,3 +95,13 @@ describe('snapshotSession', () => {
     expect(sessionDiffers(snap, { ...s, name: 'Back day' })).toBe(true)
   })
 })
+
+describe('weekdayIndex on impossible dates', () => {
+  it('rejects dates that do not exist', () => {
+    expect(() => weekdayIndex('2026-02-31')).toThrow()
+    expect(() => weekdayIndex('2026-13-01')).toThrow()
+    expect(() => weekdayIndex('2027-02-29')).toThrow()
+    expect(() => weekdayIndex('2026-00-10')).toThrow()
+    expect(weekdayIndex('2028-02-29')).toBe(1)
+  })
+})

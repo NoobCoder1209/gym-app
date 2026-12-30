@@ -89,3 +89,19 @@ describe('validation of training records', () => {
     expect(isValidRecord('dayLog', day({ name: 'Back', exercises: [] }))).toBe(false)
   })
 })
+
+describe('duplicate exercise ids', () => {
+  it('are rejected in a session and in a day snapshot', () => {
+    const twice = [ex('e1', 'Row'), ex('e1', 'Pulldown')]
+    expect(isValidRecord('session', { id: 's1', name: 'Back', exercises: twice, updatedAt: 1 })).toBe(false)
+    expect(
+      isValidRecord('dayLog', {
+        date: '2026-12-30',
+        dayType: 'training',
+        entries: [],
+        updatedAt: 1,
+        session: { sessionId: 's1', name: 'Back', exercises: twice.map((e) => ({ ...e, done: false })) },
+      }),
+    ).toBe(false)
+  })
+})
