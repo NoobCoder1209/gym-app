@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
+import { isChunkLoadError, reloadOnce } from './staleChunk'
 
 type Props = { children: ReactNode; onReload?: () => void }
 
@@ -15,6 +16,8 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('App crashed', error, info.componentStack)
+    // A lazy chunk from the previous version is gone after an update: reload into the new one.
+    if (isChunkLoadError(error)) reloadOnce(this.reload)
   }
 
   reload = () => (this.props.onReload ?? (() => window.location.reload()))()

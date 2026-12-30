@@ -6,7 +6,14 @@ import { exportAll } from '../../db/backup'
 import { foodsRepo } from '../../db/foods'
 import { resetDb } from '../../test/db'
 import { nutrients, seedFood } from '../../test/seed'
+import { cancelImmediateApply, checkForUpdate, requestImmediateApply } from '../../app/updates'
 import { SettingsPage } from './SettingsPage'
+
+vi.mock('../../app/updates', () => ({
+  checkForUpdate: vi.fn(async () => 'current'),
+  requestImmediateApply: vi.fn(),
+  cancelImmediateApply: vi.fn(),
+}))
 
 beforeEach(resetDb)
 afterEach(() => {
@@ -22,6 +29,12 @@ function renderSettings() {
 }
 
 describe('SettingsPage', () => {
+  it('shows the app version and a way to check for updates', () => {
+    renderSettings()
+    expect(screen.getByText(/^Version /)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Check for updates/ })).toBeInTheDocument()
+  })
+
   it('exports a backup file', async () => {
     const user = userEvent.setup()
     const create = vi.fn(() => 'blob:backup')
@@ -90,6 +103,21 @@ describe('SettingsPage', () => {
     await user.click(within(sheet).getByRole('button', { name: 'Export current data first' }))
     expect(create).toHaveBeenCalledTimes(1)
     expect(screen.getByRole('dialog', { name: 'Replace your data?' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['current', "You're on the latest version."],
+    ['updating', 'A new version is downloading. The app restarts by itself when it is ready.'],
+    ['offline', 'No connection. Try again when you are online.'],
+    ['unsupported', "Updates aren't available here."],
+  ] as const)('shows the %s update status', async (result, text) => {
+    const user = userEvent.setup()
+    vi.mocked(checkForUpdate).mockResolvedValueOnce(result)
+    renderSettings()
+    await user.click(screen.getByRole('button', { name: /Check for updates/ }))
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    expect(requestImmediateApply).toHaveBeenCalled()
+    if (result !== 'updating') expect(cancelImmediateApply).toHaveBeenCalled()
   })
 })
 
