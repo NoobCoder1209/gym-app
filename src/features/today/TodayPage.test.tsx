@@ -147,7 +147,8 @@ describe('TodayPage', () => {
 
     expect(await screen.findByRole('checkbox', { name: 'Soup' })).toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'Breakfast' })).not.toBeInTheDocument()
-    expect(screen.getByTestId('hero')).toHaveTextContent('2,150 kcal left')
+    // The day type and the log land in two state updates; wait for both.
+    await waitFor(() => expect(screen.getByTestId('hero')).toHaveTextContent('2,150 kcal left'))
   })
 })
 

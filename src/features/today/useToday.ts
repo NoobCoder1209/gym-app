@@ -63,6 +63,8 @@ export function useToday() {
   const current = useRef<DayLog | null>(null)
   const dateRef = useRef(date)
   const loading = useRef<Promise<unknown> | null>(null)
+  // Bumped by every commit, so a load that started before an edit can't put back the older day.
+  const edits = useRef(0)
 
   useEffect(() => {
     const check = () => setDate(localDate())
@@ -94,7 +96,9 @@ export function useToday() {
     dateRef.current = date
     // Never apply edits to the previous day's log while the new one loads.
     if (current.current?.date !== date) current.current = null
+    const startedAt = edits.current
     const p = loadDay(date).then((s) => {
+      if (edits.current !== startedAt && current.current?.date === s.log.date) return
       if (s.log.date === dateRef.current && (live || current.current?.date !== s.log.date)) current.current = s.log
       if (live) setState(s)
     })
@@ -112,12 +116,16 @@ export function useToday() {
   const commit = useCallback(async (fn: (log: DayLog) => DayLog, dayType?: DayType) => {
     const mem = current.current
     if (!mem) return
+    edits.current++
     const optimistic: DayLog = { ...fn(mem), touched: true }
     current.current = optimistic
     setState((s) => (s ? { log: optimistic, dayType: dayType ?? s.dayType } : s))
     const saved = await db.transaction('rw', db.dayLogs, async () => {
       const stored = (await db.dayLogs.get(mem.date)) ?? mem
-      const next: DayLog = { ...fn(stored), touched: true, updatedAt: stamp(stored) }
+      // Unchanged since the screen loaded it: keep the optimistic result, so new entry ids
+      // (a meal swap) stay the same and the rows on screen don't remount.
+      const base = stored.updatedAt === mem.updatedAt ? optimistic : fn(stored)
+      const next: DayLog = { ...base, touched: true, updatedAt: stamp(stored) }
       await db.dayLogs.put(next)
       return next
     })
