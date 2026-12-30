@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { formatInt } from '../../core/format'
 import { lookupBarcode, type FoodDraft } from '../../core/off'
+import { hasCyrillic } from '../../core/translate'
+import { translateName } from '../../translate/translate'
 import { entryTotals } from '../../core/nutrition'
 import type { Food } from '../../core/types'
 import { dayLogsRepo } from '../../db/dayLogs'
@@ -163,9 +165,17 @@ export function ScanPage() {
     const r = await lookupBarcode(code, undefined, abort.signal)
     if (stale()) return
     if (r.status === 'found') {
-      const saved = await foodsRepo.put(r.draft)
+      // A product whose only name is Bulgarian gets an English one, within the same "Looking up"
+      // step (3 s at most). On timeout the Bulgarian name is saved; a later edit retries.
+      let draft = r.draft
+      if (hasCyrillic(draft.name) && (!draft.nameOriginal || draft.nameOriginal === draft.name)) {
+        const en = await translateName(draft.name, undefined, { timeoutMs: 3_000 })
+        if (stale()) return
+        if (en) draft = { ...draft, name: en, nameOriginal: draft.nameOriginal ?? draft.name }
+      }
+      const saved = await foodsRepo.put(draft)
       if (stale()) return
-      if (r.draft.incomplete) {
+      if (draft.incomplete) {
         // Keep the incomplete flag on the form so it asks the owner to check the values.
         setStep({ kind: 'form', initial: { ...saved, incomplete: true } })
         return

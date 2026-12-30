@@ -1,6 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { parseAmount, parseNutrient } from '../../core/amount'
 import { kcalFromMacros } from '../../core/nutrition'
+import { hasCyrillic } from '../../core/translate'
+import { translateName } from '../../translate/translate'
 import { kcalTextFromMacros } from '../shared/kcal'
 import type { FoodDraft } from '../../core/off'
 import type { Food, Nutrients } from '../../core/types'
@@ -99,6 +101,27 @@ function FoodFormFields({
   const [viewing, setViewing] = useState(false)
   const [name, setName] = useState(initial?.name ?? '')
   const [nameOriginal, setNameOriginal] = useState(initial?.nameOriginal ?? '')
+  const [translatedFrom, setTranslatedFrom] = useState<string | null>(null)
+  const nameNow = useRef(name)
+  useEffect(() => {
+    nameNow.current = name
+  }, [name])
+
+  /**
+   * On leaving Name: a Bulgarian name gets an English one, the Bulgarian kept as the original.
+   * Only while the original is empty or the same text, so an edit after that is final. Never on
+   * save: saving doesn't wait for the network.
+   */
+  async function translateOnBlur() {
+    const bg = name.trim()
+    if (!hasCyrillic(bg) || (nameOriginal.trim() !== '' && nameOriginal.trim() !== bg)) return
+    const en = await translateName(bg)
+    // The owner may have kept typing meanwhile: then their text wins.
+    if (!en || nameNow.current.trim() !== bg) return
+    setName(en)
+    setNameOriginal(bg)
+    setTranslatedFrom(bg)
+  }
   const [barcode, setBarcode] = useState(initial?.barcode ?? '')
   const [per, setPer] = useState<'g' | 'ml'>(initial?.per ?? 'g')
   // A label's kcal (scanned or edited food) is kept. A new food, or a scanned product that came
@@ -239,7 +262,14 @@ function FoodFormFields({
         </Sheet>
       )}
 
-      <TextField label="Name" hint="In English" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+      <TextField
+        label="Name"
+        hint={translatedFrom ? `Translated from ${translatedFrom}` : 'In English'}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => void translateOnBlur()}
+        autoComplete="off"
+      />
       <TextField
         label="Original name"
         hint="As printed on the pack, so search finds either"

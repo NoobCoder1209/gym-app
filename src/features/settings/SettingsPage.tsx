@@ -6,6 +6,7 @@ import { cancelImmediateApply, checkForUpdate, requestImmediateApply, type Updat
 import { APP_VERSION, BUILD_TIME, describeBuild } from '../../app/version'
 import { BackupError, exportAll, readBackup, restoreBackup, type Backup } from '../../db/backup'
 import { useSession } from '../../sync/auth'
+import { setTranslationEnabled, translationEnabled } from '../../translate/translate'
 import { ChevronRight } from '../shared/icons'
 import { AccountSection } from './AccountSection'
 import { Button, Group, PageHeader, Sheet } from '../shared/ui'
@@ -55,6 +56,8 @@ const LANDING_TEXT: Record<AuthLanding, string> = {
 }
 
 export function SettingsPage() {
+  // Per device, like the rest of the Settings switches.
+  const [translate, setTranslate] = useState(translationEnabled)
   const session = useSession()
   // Left by the confirmation link (see app/authLanding). Shown once.
   const [landing] = useState(peekAuthLanding)
@@ -152,6 +155,37 @@ export function SettingsPage() {
             Your data lives only on this phone for now. Export a backup now and then, until sync arrives.
           </p>
         )}
+        <Group title="Food names">
+          <div className={rowClass}>
+            <div>
+              <div id="translate-names" className="font-semibold">
+                Translate food names to English
+              </div>
+              <div className="text-[13px] text-muted">For foods whose name is only in Bulgarian</div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={translate}
+              aria-labelledby="translate-names"
+              onClick={() => {
+                setTranslationEnabled(!translate)
+                setTranslate(!translate)
+              }}
+              className={`relative h-[31px] w-[51px] shrink-0 rounded-full transition-colors ${translate ? 'bg-accent' : 'bg-chip'}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`absolute top-[2px] left-[2px] size-[27px] rounded-full bg-white shadow transition-transform ${translate ? 'translate-x-5' : ''}`}
+              />
+            </button>
+          </div>
+        </Group>
+        <p className="mt-2 px-1 text-[12px] text-muted">
+          Food names with Cyrillic letters are sent to MyMemory (Translated srl, Italy) over HTTPS to get an English
+          name. MyMemory sees the name and your IP address and may keep the text. Photos and nutrition values never
+          leave the phone.
+        </p>
         <Group title="App">
           <button type="button" onClick={() => void onCheckUpdate()} disabled={update === 'checking'} className={rowClass}>
             <div>

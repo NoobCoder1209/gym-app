@@ -55,6 +55,7 @@ const oatsDraft: FoodDraft = {
 
 beforeEach(async () => {
   await resetDb()
+  localStorage.clear()
   lookup.mockReset()
 })
 
@@ -168,6 +169,30 @@ describe('ScanPage', () => {
     await screen.findByRole('dialog', { name: 'Add Rolled oats' })
     expect(await foodsRepo.all()).toHaveLength(1)
     expect((await foodsRepo.byBarcode(CODE))?.per100.kcal).toBe(389)
+  })
+
+  it('gives an Open Food Facts product with only a Bulgarian name an English one before saving', async () => {
+    const user = userEvent.setup()
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(new Response(JSON.stringify({ responseData: { translatedText: 'Oat flakes' }, responseStatus: 200 })))
+    lookup.mockResolvedValue({ status: 'found', draft: { ...oatsDraft, name: 'Овесени ядки', nameOriginal: 'Овесени ядки' } })
+    renderScan()
+    await scan(user)
+    expect(await screen.findByRole('dialog', { name: 'Add Oat flakes' })).toBeInTheDocument()
+    expect(await foodsRepo.byBarcode(CODE)).toMatchObject({ name: 'Oat flakes', nameOriginal: 'Овесени ядки' })
+    fetchSpy.mockRestore()
+  })
+
+  it('saves the Bulgarian name when translating fails (offline, or over the 3 s budget)', async () => {
+    const user = userEvent.setup()
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
+    lookup.mockResolvedValue({ status: 'found', draft: { ...oatsDraft, name: 'Овесени ядки', nameOriginal: 'Овесени ядки' } })
+    renderScan()
+    await scan(user)
+    expect(await screen.findByRole('dialog', { name: 'Add Овесени ядки' })).toBeInTheDocument()
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    fetchSpy.mockRestore()
   })
 
   it('opens the form with the barcode when the product is not found', async () => {
