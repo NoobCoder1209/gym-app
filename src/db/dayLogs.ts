@@ -58,7 +58,9 @@ export const dayLogsRepo = {
         // loads both start from the same untouched day; only the first may write).
         (basedOn !== undefined ? JSON.stringify(stored) === JSON.stringify(basedOn) : stored.updatedAt === 0)
       if (!untouched) return false
-      // Keep the stored stamp: 0 for a never-edited day, or the real stamp of a day it matched.
+      // Keep the stored stamp: 0 for a never-edited day, or the real stamp of a day it matched. An
+      // untouched day can carry a real stamp (it came from a sync or a restore); writing it as
+      // untouched must not make it newer, or it would beat the copy the server has.
       await db.dayLogs.put({ ...log, updatedAt: stored.updatedAt })
       return true
     })

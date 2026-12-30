@@ -395,3 +395,14 @@ describe('putUntouched with a targets snapshot', () => {
     expect((await dayLogsRepo.get('2026-12-30'))?.targets?.kcal).toBe(2500)
   })
 })
+
+describe('dayTypesRepo.put without a targets change', () => {
+  it('same targets with other default meals leaves today\'s stamp alone', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 30, 10, 0))
+    const training = await dayTypesRepo.get('training')
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 5, touched: true, targets: { ...training.targets } })
+    await dayTypesRepo.put({ ...training, mealIds: ['m1', 'm2'] })
+    expect((await dayLogsRepo.get('2026-12-30'))?.updatedAt).toBe(5)
+  })
+})

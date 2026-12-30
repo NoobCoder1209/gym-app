@@ -32,7 +32,8 @@ async function seed() {
   const meal = await mealsRepo.put({ name: 'Rice bowl', items: [{ foodId: rice.id, grams: 200 }] })
   await dayTypesRepo.put({ ...(await dayTypesRepo.get('training')), mealIds: [meal.id] })
   await dayTypesRepo.get('rest')
-  await dayLogsRepo.put({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0 })
+  // Not today: a restored today follows the day type's targets (tested on its own below).
+  await dayLogsRepo.put({ date: '2026-12-29', dayType: 'training', entries: [], updatedAt: 0 })
 }
 
 describe('backup', () => {
@@ -109,6 +110,7 @@ describe('backup validation', () => {
   it('round-trips a day\'s targets', async () => {
     const b = valid()
     ;(b.dayLogs[0] as Record<string, unknown>).targets = { ...per100, kcal: 2450 }
+    b.dayLogs[0].date = '2026-12-20' // a past day keeps its own snapshot
     await importAll(file(b))
     const blob = await exportAll()
     const json = JSON.parse(await blob.text())
@@ -156,6 +158,39 @@ describe('backup validation', () => {
     await expect(restoreBackup(backup)).rejects.toThrow()
     vi.restoreAllMocks()
     expect(await snapshot()).toEqual(before)
+  })
+})
+
+describe('restore and today\'s targets snapshot', () => {
+  const t = (kcal: number) => ({ kcal, protein: 1, carbs: 1, fat: 1, fibre: 1 })
+  const file = (dayLogs: unknown[]) =>
+    new Blob([JSON.stringify({ version: 1, exportedAt: '2026-12-30T08:00:00.000Z', foods: [], meals: [], dayTypes: [{ id: 'training', targets: t(2600), mealIds: [], updatedAt: 1 }], dayLogs })])
+
+  it('a restored touched today takes the restored day type\'s targets and a new stamp; yesterday keeps its own', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 30, 10, 0))
+    await importAll(
+      file([
+        { date: '2026-12-29', dayType: 'training', entries: [], updatedAt: 1, touched: true, targets: t(2000) },
+        { date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 1, touched: true, targets: t(2000) },
+      ]),
+    )
+    const restoredAt = Date.now()
+    expect((await db.dayLogs.get('2026-12-29'))?.targets?.kcal).toBe(2000)
+    const today = await db.dayLogs.get('2026-12-30')
+    expect(today?.targets?.kcal).toBe(2600)
+    expect(today?.updatedAt).toBeGreaterThan(restoredAt)
+    vi.useRealTimers()
+  })
+
+  it('a restored untouched today follows and keeps its restored stamp', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 30, 10, 0))
+    await importAll(file([{ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0, targets: t(2000) }]))
+    const today = await db.dayLogs.get('2026-12-30')
+    expect(today).toMatchObject({ targets: t(2600), updatedAt: Date.now() })
+    expect(today?.touched).toBeUndefined()
+    vi.useRealTimers()
   })
 })
 

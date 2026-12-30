@@ -1,8 +1,10 @@
 import { Dexie, type Table } from 'dexie'
 import { isValidRecord } from '../db/validate'
 import { db as defaultDb, type GymDb } from '../db/db'
+import { followTodayTargets } from '../db/followToday'
+import type { DayType } from '../core/types'
 import { emitRemoteChanges } from './events'
-import { SYNC_SOURCE } from './signal'
+import { notifyLocalChange, SYNC_SOURCE } from './signal'
 
 export type RecordKind = 'food' | 'meal' | 'dayType' | 'dayLog' | 'session' | 'schedule'
 export type SyncRecord = { kind: RecordKind; id: string; data: unknown; updatedAt: number }
@@ -65,6 +67,8 @@ const same = (a: unknown, b: unknown) => stableJson(a) === stableJson(b)
  */
 export async function applyRemote(recs: SyncRecord[], db: GymDb = defaultDb): Promise<number> {
   const changed: string[] = []
+  const dayTypes: DayType[] = []
+  let restamped = false
   await db.transaction('rw', [db.foods, db.meals, db.dayTypes, db.dayLogs, db.sessions, db.schedule, db.syncMeta, db.syncState], async () => {
     const tx = Dexie.currentTransaction as unknown as { source?: string }
     tx.source = SYNC_SOURCE
@@ -83,8 +87,13 @@ export async function applyRemote(recs: SyncRecord[], db: GymDb = defaultDb): Pr
       await table.put(data as Stored)
       await db.syncMeta.put({ key: keyOf(r.kind, r.id), updatedAt: r.updatedAt })
       changed.push(keyOf(r.kind, r.id))
+      if (r.kind === 'dayType') dayTypes.push(data as unknown as DayType)
     }
+    // After the whole batch (today's log may be in it too): today follows its day type's targets.
+    for (const d of dayTypes) if (await followTodayTargets(d, db)) restamped = true
   })
+  // A restamped today is this device's edit, and this transaction is marked as sync's: ask for a push.
+  if (restamped) notifyLocalChange()
   emitRemoteChanges(changed)
   return changed.length
 }

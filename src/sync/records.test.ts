@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DayLog, Food } from '../core/types'
 import { db } from '../db/db'
 import { resetDb } from '../test/db'
 import { onRemoteChanges } from './events'
 import { applyRemote, localRecords, type SyncRecord } from './records'
+import { onLocalChange } from './signal'
 
 beforeEach(resetDb)
 
@@ -107,5 +108,57 @@ describe('applyRemote', () => {
     await applyRemote([rec(food('f1', 'Rice', 5))])
     stop()
     expect(seen).toEqual([['food:f1', 'dayLog:2026-12-30']])
+  })
+})
+
+describe('applyRemote and today\'s targets snapshot', () => {
+  const t = (kcal: number) => ({ kcal, protein: 1, carbs: 1, fat: 1, fibre: 1 })
+  const dayType = (kcal: number, updatedAt = 50): SyncRecord => ({
+    kind: 'dayType',
+    id: 'training',
+    data: { id: 'training', targets: t(kcal), mealIds: [], updatedAt },
+    updatedAt,
+  })
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date(2026, 11, 30, 10, 0))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('a synced day type moves a touched today\'s targets, stamps it so it syncs back, and leaves yesterday alone', async () => {
+    await db.dayLogs.bulkPut([
+      { date: '2026-12-29', dayType: 'training', entries: [], updatedAt: 5, touched: true, targets: t(2000) },
+      { date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 5, touched: true, targets: t(2000) },
+    ])
+    const pushes = vi.fn()
+    const off = onLocalChange(pushes)
+    await applyRemote([dayType(2600)])
+    off()
+    const today = await db.dayLogs.get('2026-12-30')
+    expect(today?.targets?.kcal).toBe(2600)
+    expect(today?.updatedAt).toBeGreaterThan(5)
+    expect((await db.dayLogs.get('2026-12-29'))?.targets?.kcal).toBe(2000)
+    // The restamped day is a local change: the next push sends it.
+    expect(pushes).toHaveBeenCalled()
+  })
+
+  it('an untouched today follows too, keeping updatedAt 0', async () => {
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0, targets: t(2000) })
+    await applyRemote([dayType(2600)])
+    expect(await db.dayLogs.get('2026-12-30')).toMatchObject({ updatedAt: 0, targets: t(2600) })
+    expect((await db.dayLogs.get('2026-12-30'))?.touched).toBeUndefined()
+  })
+
+  it('a day type that loses to the local copy changes nothing', async () => {
+    await db.dayTypes.put({ id: 'training', targets: t(2450), mealIds: [], updatedAt: 99 })
+    await db.dayLogs.put({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 5, touched: true, targets: t(2450) })
+    await applyRemote([dayType(2600, 50)])
+    expect(await db.dayLogs.get('2026-12-30')).toMatchObject({ updatedAt: 5, targets: t(2450) })
+  })
+
+  it('follows after the same batch wrote today\'s log', async () => {
+    const log = { date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 40, touched: true, targets: t(2000) }
+    await applyRemote([dayType(2600), { kind: 'dayLog', id: '2026-12-30', data: log, updatedAt: 40 }])
+    expect((await db.dayLogs.get('2026-12-30'))?.targets?.kcal).toBe(2600)
   })
 })
