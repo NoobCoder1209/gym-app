@@ -45,7 +45,9 @@ export const dayLogsRepo = {
         stored !== undefined &&
         !stored.touched &&
         stored.deletedAt === undefined &&
-        (stored.updatedAt === 0 || (basedOn !== undefined && JSON.stringify(stored) === JSON.stringify(basedOn)))
+        // Based on a copy: it must still be exactly that copy, even at stamp 0 (two overlapping
+        // loads both start from the same untouched day; only the first may write).
+        (basedOn !== undefined ? JSON.stringify(stored) === JSON.stringify(basedOn) : stored.updatedAt === 0)
       if (!untouched) return false
       // Keep the stored stamp: 0 for a never-edited day, or the real stamp of a day it matched.
       await db.dayLogs.put({ ...log, updatedAt: stored.updatedAt })

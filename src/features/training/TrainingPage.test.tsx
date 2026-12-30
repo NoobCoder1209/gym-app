@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,8 +55,8 @@ describe('Today training card and the gym checklist', () => {
     const user = userEvent.setup()
     await seedBack()
     const { unmount } = renderApp('/today/training')
-    await user.click(await screen.findByRole('checkbox', { name: 'Lat pulldown' }))
-    await user.click(screen.getByRole('checkbox', { name: 'Barbell row' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'Lat pulldown, 3 × 10' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Barbell row, 4 × 8' }))
     expect(screen.getByText('2 of 6 done')).toBeInTheDocument()
     await vi.waitFor(async () =>
       expect((await dayLogsRepo.get('2026-12-29'))?.session?.exercises.filter((e) => e.done)).toHaveLength(2),
@@ -65,7 +65,7 @@ describe('Today training card and the gym checklist', () => {
     unmount()
     renderApp('/today/training')
     expect(await screen.findByText('2 of 6 done')).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Lat pulldown' })).toBeChecked()
+    expect(screen.getByRole('checkbox', { name: 'Lat pulldown, 3 × 10' })).toBeChecked()
 
     await user.click(screen.getByRole('button', { name: 'Finish session' }))
     expect(await screen.findByText('2 of 6 done')).toBeInTheDocument()
@@ -76,17 +76,17 @@ describe('Today training card and the gym checklist', () => {
     const user = userEvent.setup()
     const back = await seedBack()
     renderApp('/today/training')
-    await user.click(await screen.findByRole('checkbox', { name: 'Lat pulldown' }))
+    await user.click(await screen.findByRole('checkbox', { name: 'Lat pulldown, 3 × 10' }))
     expect(screen.queryByRole('button', { name: 'Update from session' })).not.toBeInTheDocument()
 
     await act(async () => {
       await sessionsRepo.put({ ...back, exercises: [...back.exercises, { id: 'e9', name: 'Shrug', sets: 3, reps: 12 }] })
     })
     // The page checks the source session when it loads.
-    await user.click(screen.getByRole('checkbox', { name: 'Barbell row' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Barbell row, 4 × 8' }))
     await user.click(await screen.findByRole('button', { name: 'Update from session' }))
-    expect(await screen.findByRole('checkbox', { name: 'Shrug' })).toBeInTheDocument()
-    expect(screen.getByRole('checkbox', { name: 'Lat pulldown' })).toBeChecked()
+    expect(await screen.findByRole('checkbox', { name: 'Shrug, 3 × 12' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: 'Lat pulldown, 3 × 10' })).toBeChecked()
     expect(screen.getByText('2 of 7 done')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Update from session' })).not.toBeInTheDocument()
   })
@@ -100,7 +100,7 @@ describe('Today training card and the gym checklist', () => {
       await sessionsRepo.remove(back.id)
     })
     const user = userEvent.setup()
-    await user.click(screen.getByRole('checkbox', { name: 'Deadlift' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Deadlift, 3 × 10' }))
     expect(screen.queryByRole('button', { name: 'Update from session' })).not.toBeInTheDocument()
   })
 
@@ -121,5 +121,37 @@ describe('Today training card and the gym checklist', () => {
     renderApp()
     expect(await screen.findByText('No session planned')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Pick a session' })).toBeInTheDocument()
+  })
+
+  it('picking the current session again changes nothing', async () => {
+    const user = userEvent.setup()
+    await seedBack()
+    renderApp()
+    await user.click(await screen.findByRole('button', { name: "Back, change today's session" }))
+    const before = await dayLogsRepo.get('2026-12-29')
+    await user.click(within(screen.getByRole('dialog', { name: "Today's session" })).getByRole('button', { name: /^Back/ }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(await dayLogsRepo.get('2026-12-29')).toEqual(before)
+  })
+
+  it('asks before replacing a session that was started', async () => {
+    const user = userEvent.setup()
+    await seedBack()
+    await sessionsRepo.put({ name: 'Legs', exercises: [{ id: 'l1', name: 'Squat', sets: 5, reps: 5 }] })
+    renderApp('/today/training')
+    await user.click(await screen.findByRole('checkbox', { name: 'Lat pulldown, 3 × 10' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Barbell row, 4 × 8' }))
+    await user.click(screen.getByRole('button', { name: 'Finish session' }))
+    await user.click(await screen.findByRole('button', { name: "Back, change today's session" }))
+    await user.click(within(screen.getByRole('dialog', { name: "Today's session" })).getByRole('button', { name: /^Rest/ }))
+    const confirm = await screen.findByRole('dialog', { name: 'Replace Back?' })
+    expect(within(confirm).getByText('2 exercises are already done.')).toBeInTheDocument()
+    await user.click(within(confirm).getByRole('button', { name: 'Cancel' }))
+    expect((await dayLogsRepo.get('2026-12-29'))?.session?.sessionId).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: "Back, change today's session" }))
+    await user.click(within(screen.getByRole('dialog', { name: "Today's session" })).getByRole('button', { name: /^Legs/ }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Replace Back?' })).getByRole('button', { name: 'Replace' }))
+    await vi.waitFor(async () => expect((await dayLogsRepo.get('2026-12-29'))?.session?.name).toBe('Legs'))
   })
 })

@@ -1,15 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { localDate } from '../../core/date'
-import { setTodaySession } from '../../core/day'
 import { formatInt } from '../../core/format'
 import { WEEKDAYS, WEEKDAYS_SHORT, weekdayIndex } from '../../core/training'
 import type { DayType, TrainingSession, WeekSchedule } from '../../core/types'
 import { db } from '../../db/db'
 import { dayLogsRepo } from '../../db/dayLogs'
+import { applySession } from '../../db/todaySession'
 import { dayTypesRepo } from '../../db/dayTypes'
-import { mealsRepo } from '../../db/meals'
 import { scheduleRepo } from '../../db/schedule'
-import { stamp } from '../../db/stamp'
 import { onRemoteChanges } from '../../sync/events'
 import { Button, PageHeader, Sheet } from '../shared/ui'
 import { useLoad } from '../shared/useLoad'
@@ -27,27 +25,9 @@ function slotOf(id: string | null, sessions: Map<string, TrainingSession>): Slot
 
 const slotName = (slot: Slot) => slot.session?.name ?? (slot.deleted ? 'Rest (session deleted)' : 'Rest')
 
-/** Writes a schedule change into a day the owner already started (they asked to). */
-async function applyToToday(date: string, sessionId: string | null): Promise<void> {
-  const session = sessionId ? ((await db.sessions.get(sessionId)) ?? null) : null
-  const live = session && session.deletedAt === undefined ? session : null
-  const [dayType, meals, foods] = await Promise.all([
-    dayTypesRepo.get(live ? 'training' : 'rest'),
-    mealsRepo.all(),
-    db.foods.toArray().then((fs) => new Map(fs.map((f) => [f.id, f]))),
-  ])
-  await db.transaction('rw', db.dayLogs, async () => {
-    const stored = await db.dayLogs.get(date)
-    if (!stored) return
-    const next = setTodaySession(stored, live, dayType, meals, foods, stored.dayType !== dayType.id)
-    await db.dayLogs.put({ ...next, touched: true, updatedAt: stamp(stored) })
-  })
-}
-
 /** Plan › Weekly schedule ("week-a"): Monday to Sunday, hold and drag to swap, tap to change. */
 export function SchedulePage() {
-  const today = localDate()
-  const todayIndex = weekdayIndex(today)
+  const todayIndex = weekdayIndex(localDate())
   const [reloads, setReloads] = useState(0)
   const { data } = useLoad(async () => {
     const [week, sessions, training, rest] = await Promise.all([
@@ -71,7 +51,7 @@ export function SchedulePage() {
 
   const [editing, setEditing] = useState<number | null>(null)
   const [announce, setAnnounce] = useState('')
-  const [todayToast, setTodayToast] = useState<{ sessionId: string | null; name: string } | null>(null)
+  const [todayToast, setTodayToast] = useState<{ sessionId: string | null; name: string; was: string } | null>(null)
   const rowEls = useRef<(HTMLButtonElement | null)[]>([])
   const returnFocus = useRef<number | null>(null)
 
@@ -85,12 +65,15 @@ export function SchedulePage() {
   async function afterChange(week: WeekSchedule, changed: number[], message: string) {
     setAnnounce(message)
     setReloads((n) => n + 1)
-    // The schedule never rewrites a day already started; offer to, when today changed.
+    // The schedule never rewrites a day already started; offer to, when today changed. A later
+    // change that makes the week match today again clears the offer.
     if (!changed.includes(todayIndex) || !data) return
-    const log = await dayLogsRepo.get(today)
+    const log = await dayLogsRepo.get(localDate())
     const slot = slotOf(week.days[todayIndex], data.all)
     if (log?.touched && (log.session?.sessionId ?? null) !== (slot.session?.id ?? null)) {
-      setTodayToast({ sessionId: slot.session?.id ?? null, name: slotName(slot) })
+      setTodayToast({ sessionId: slot.session?.id ?? null, name: slotName(slot), was: log.session?.name ?? 'Rest' })
+    } else {
+      setTodayToast(null)
     }
   }
 
@@ -113,18 +96,26 @@ export function SchedulePage() {
 
   const slots = data.week.days.map((id) => slotOf(id, data.all))
   const close = () => setEditing(null)
+  // Never set: every day is a training day without a session (see plannedFor).
+  const unset = data.week.updatedAt === 0
+  const chipName = (slot: Slot) => (unset ? 'Not set' : slotName(slot))
 
   return (
     <>
       <PageHeader title="Weekly schedule" back={{ to: '/plan', label: 'Plan' }} />
       <div className="px-5 pb-6">
         <p className="text-[13px] text-muted">Hold and drag to swap days, or tap a day to change it</p>
+        {unset && (
+          <p className="mt-2 rounded-xl bg-raised px-3.5 py-2.5 text-[13px] text-secondary">
+            Set each day's session. Until then every day is a training day.
+          </p>
+        )}
         <ul className="mt-2.5">
           {slots.map((slot, i) => {
             const { row, handle } = drag.bind(i)
             const isToday = i === todayIndex
-            const dayType: DayType = slot.session ? data.training : data.rest
-            const label = [WEEKDAYS[i], isToday ? 'today' : null, slotName(slot), slot.session ? exerciseCount(slot.session.exercises.length) : null]
+            const dayType: DayType = slot.session || unset ? data.training : data.rest
+            const label = [WEEKDAYS[i], isToday ? 'today' : null, chipName(slot), slot.session ? exerciseCount(slot.session.exercises.length) : null]
               .filter(Boolean)
               .join(', ')
             return (
@@ -141,7 +132,7 @@ export function SchedulePage() {
                     returnFocus.current = i
                     setEditing(i)
                   }}
-                  className="schedule-row flex min-h-14 w-full touch-pan-y items-center gap-3 border-b border-divider py-2.5 text-left select-none data-[dragging]:relative data-[dragging]:z-10 data-[dragging]:rounded-xl data-[dragging]:bg-raised data-[dragging]:shadow-[0_10px_30px_rgba(0,0,0,.45)] data-[over]:rounded-xl data-[over]:bg-[#1d2a40]/60 motion-safe:transition-transform motion-safe:data-[dragging]:scale-[1.02]"
+                  className="schedule-row flex min-h-14 w-full touch-pan-y items-center gap-3 border-b border-divider py-2.5 text-left select-none data-[dragging]:relative data-[dragging]:z-10 data-[dragging]:rounded-xl data-[dragging]:bg-raised data-[dragging]:shadow-[0_10px_30px_rgba(0,0,0,.45)] data-[over]:rounded-xl data-[over]:bg-accent-soft/60 motion-safe:transition-transform motion-safe:data-[dragging]:scale-[1.02]"
                 >
                   <span className={`w-[42px] shrink-0 text-[13px] font-bold ${isToday ? 'text-accent' : 'text-secondary'}`}>
                     {WEEKDAYS_SHORT[i]}
@@ -150,14 +141,16 @@ export function SchedulePage() {
                   <span
                     {...handle}
                     className={`schedule-chip touch-pan-y rounded-[10px] px-[11px] py-1.5 text-[13px] font-bold select-none ${
-                      slot.session
-                        ? isToday
-                          ? 'bg-[#1d2a40] text-[#8fb3ec]'
-                          : 'bg-chip'
-                        : 'border-[1.5px] border-dashed border-line text-secondary'
+                      unset
+                        ? 'bg-chip text-muted'
+                        : slot.session
+                          ? isToday
+                            ? 'bg-accent-soft text-accent-text'
+                            : 'bg-chip'
+                          : 'border-[1.5px] border-dashed border-line text-secondary'
                     }`}
                   >
-                    {slotName(slot)}
+                    {chipName(slot)}
                   </span>
                   <span className="ml-auto shrink-0 text-right text-[12px] text-muted tabular-nums">
                     {formatInt(dayType.targets.kcal)} kcal
@@ -171,12 +164,15 @@ export function SchedulePage() {
 
         {todayToast && (
           <div role="alert" className="mt-4 rounded-xl border border-border bg-raised px-3.5 py-3">
-            <p className="text-[14px]">Today's log already started, so it keeps its session.</p>
+            <p className="text-[14px]">
+              Today's log already started with {todayToast.was}. Apply {todayToast.name} to today?
+            </p>
             <div className="mt-2 flex gap-2">
               <Button
                 className="flex-1"
                 onClick={async () => {
-                  await applyToToday(today, todayToast.sessionId)
+                  // The date at the time of the tap: the page may have stayed open past midnight.
+                  await applySession(localDate(), todayToast.sessionId)
                   setAnnounce(`Today is now ${todayToast.name}`)
                   setTodayToast(null)
                 }}

@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { sessionDiffers } from '../../core/training'
 import { sessionsRepo } from '../../db/sessions'
+import { onRemoteChanges } from '../../sync/events'
 import { Button, PageHeader } from '../shared/ui'
 import { useLoad } from '../shared/useLoad'
 import { useToday } from '../today/useToday'
@@ -11,9 +13,17 @@ export function TrainingPage() {
   const { log, actions } = useToday()
   const session = log?.session
   // The source session, to offer "Update from session" when it was edited after today copied it.
+  const [sourceChanges, setSourceChanges] = useState(0)
+  useEffect(
+    () =>
+      onRemoteChanges((keys) => {
+        if (keys.some((k) => k.startsWith('session:'))) setSourceChanges((n) => n + 1)
+      }),
+    [],
+  )
   const { data: source } = useLoad(
     async () => (session ? ((await sessionsRepo.get(session.sessionId)) ?? null) : null),
-    [session?.sessionId, JSON.stringify(session)],
+    [session?.sessionId, JSON.stringify(session), sourceChanges],
   )
   const canUpdate = !!session && !!source && source.deletedAt === undefined && sessionDiffers(session, source)
 
@@ -51,7 +61,7 @@ export function TrainingPage() {
                 type="button"
                 role="checkbox"
                 aria-checked={e.done}
-                aria-label={e.name}
+                aria-label={`${e.name}, ${e.sets} × ${e.reps}`}
                 onClick={() => void actions.toggleExercise(e.id)}
                 className="flex min-h-14 w-full items-center gap-3 border-b border-divider py-3 text-left"
               >

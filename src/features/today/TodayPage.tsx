@@ -179,6 +179,7 @@ type Open =
   | { kind: 'remove'; entry: LogEntry }
   | { kind: 'daytype' }
   | { kind: 'session' }
+  | { kind: 'replace'; sessionId: string | null }
   | null
 
 function DayTypeSheet({ current, onSwitch, onClose }: { current: DayType; onSwitch: (id: DayTypeId, swap: boolean) => void; onClose: () => void }) {
@@ -401,9 +402,28 @@ function TodayBody({
           current={log.session?.sessionId ?? null}
           onClose={close}
           onPick={(id) => {
+            const now = log.session?.sessionId ?? null
+            if (id === now) return close()
             // Moving between training and rest also swaps the meals nobody has ticked or changed.
-            const target = id ? 'training' : 'rest'
-            void actions.setTodaySession(id, target !== dayType.id)
+            if (log.session?.exercises.some((e) => e.done)) setOpen({ kind: 'replace', sessionId: id })
+            else {
+              void actions.setTodaySession(id)
+              close()
+            }
+          }}
+        />
+      )}
+      {open?.kind === 'replace' && log.session && (
+        <ConfirmSheet
+          title={`Replace ${log.session.name}?`}
+          body={(() => {
+            const n = log.session.exercises.filter((e) => e.done).length
+            return n === 1 ? '1 exercise is already done.' : `${n} exercises are already done.`
+          })()}
+          confirmLabel="Replace"
+          onClose={close}
+          onConfirm={() => {
+            void actions.setTodaySession(open.sessionId)
             close()
           }}
         />

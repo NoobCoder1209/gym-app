@@ -9,12 +9,11 @@ import {
   setEntryAmounts,
   setEntryGrams,
   refreshSession,
-  setTodaySession,
   switchDayType,
   toggleEntry,
   toggleExercise,
 } from '../../core/day'
-import { plannedFor } from '../../core/training'
+import { plannedFor, sessionDiffers } from '../../core/training'
 import { dayTotals, remaining } from '../../core/nutrition'
 import type { DayLog, DayType, DayTypeId, Food, Meal, TrainingSession } from '../../core/types'
 import { db } from '../../db/db'
@@ -25,6 +24,7 @@ import { dayTypesRepo } from '../../db/dayTypes'
 import { mealsRepo } from '../../db/meals'
 import { scheduleRepo } from '../../db/schedule'
 import { sessionsRepo } from '../../db/sessions'
+import { sessionChange } from '../../db/todaySession'
 
 async function foodMap(): Promise<Map<string, Food>> {
   return new Map((await db.foods.toArray()).map((f) => [f.id, f]))
@@ -52,7 +52,11 @@ async function loadDay(date: string): Promise<{ log: DayLog; dayType: DayType }>
   // schedule (maybe from another device), or default meals set up after the day was created.
   if (!log.touched) {
     const wanted = await dayTypesRepo.get(plan.dayType)
-    const offSchedule = log.dayType !== plan.dayType || (log.session?.sessionId ?? null) !== (plan.session?.id ?? null)
+    const offSchedule =
+      log.dayType !== plan.dayType ||
+      (log.session?.sessionId ?? null) !== (plan.session?.id ?? null) ||
+      // The same session, edited (maybe on another device) before the owner started the day.
+      (log.session !== undefined && plan.session !== null && sessionDiffers(log.session, plan.session))
     const needsMeals = log.entries.length === 0 && wanted.mealIds.length > 0
     if (offSchedule || needsMeals) {
       const rebuilt = await build(date, wanted, plan.session)
@@ -198,14 +202,9 @@ export function useToday() {
         await apply((l) => refreshSession(l, session))
       },
       /** Today's training: a session id makes it a training day with that session, null a rest day. */
-      setTodaySession: async (sessionId: string | null, swapMeals: boolean) => {
-        const session = sessionId ? ((await sessionsRepo.get(sessionId)) ?? null) : null
-        const [dayType, meals, foods] = await Promise.all([
-          dayTypesRepo.get(session ? 'training' : 'rest'),
-          mealsRepo.all(),
-          foodMap(),
-        ])
-        await apply((l) => setTodaySession(l, session, dayType, meals, foods, swapMeals), dayType)
+      setTodaySession: async (sessionId: string | null) => {
+        const { fn, dayType } = await sessionChange(sessionId, current.current?.dayType ?? 'training')
+        await apply(fn, dayType)
       },
       switchDayType: async (id: DayTypeId, swapMeals: boolean) => {
         const [dayType, meals, foods] = await Promise.all([dayTypesRepo.get(id), mealsRepo.all(), foodMap()])

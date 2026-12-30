@@ -66,26 +66,27 @@ describe('SchedulePage', () => {
   })
 
   it('hold Monday, drag onto Thursday, release: the two days swap and it persists', async () => {
+    renderPage()
+    const monday = await screen.findByRole('button', { name: 'Monday, Chest, 6 exercises' })
+    // Timers are faked only for the hold, once the page has loaded.
     vi.useFakeTimers()
     vi.setSystemTime(new Date(2026, 11, 29, 9, 0))
-    renderPage()
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(50)
-    })
-    const chip = within(screen.getByRole('button', { name: 'Monday, Chest, 6 exercises' })).getByText('Chest')
+    const chip = within(monday).getByText('Chest')
     fireEvent.pointerDown(chip, { pointerId: 1, clientX: 50, clientY: y(0), button: 0 })
     act(() => vi.advanceTimersByTime(400))
     fireEvent.pointerMove(chip, { pointerId: 1, clientX: 50, clientY: y(3) })
     fireEvent.pointerUp(chip, { pointerId: 1, clientX: 50, clientY: y(3) })
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(50)
-    })
+    // The browser sends a click after the pointerup; it must not open the day's sheet.
+    fireEvent.click(chip)
     vi.useRealTimers()
     await vi.waitFor(async () => expect((await days())[0]).toBe(s.Legs.id))
     expect((await days())[3]).toBe(s.Chest.id)
     expect(await screen.findByRole('button', { name: 'Monday, Legs, 5 exercises' })).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Monday is now Legs, Thursday is now Chest')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // A plain tap afterwards does open it.
+    fireEvent.click(screen.getByRole('button', { name: 'Monday, Legs, 5 exercises' }))
+    expect(screen.getByRole('dialog', { name: 'Monday' })).toBeInTheDocument()
   })
 
   it('tap Wednesday and pick Back sets Wednesday', async () => {
@@ -141,8 +142,37 @@ describe('SchedulePage', () => {
     renderPage()
     await user.click(await screen.findByRole('button', { name: 'Tuesday, today, Back, 6 exercises' }))
     await user.click(within(screen.getByRole('dialog', { name: 'Tuesday' })).getByRole('button', { name: /^Legs/ }))
-    expect(await screen.findByText(/Today's log already started/)).toBeInTheDocument()
+    expect(await screen.findByText("Today's log already started with Back. Apply Legs to today?")).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Apply to today' }))
     await vi.waitFor(async () => expect((await dayLogsRepo.get('2026-12-29'))?.session?.sessionId).toBe(s.Legs.id))
+  })
+
+  it('clears the today toast when a later change matches today again', async () => {
+    const user = userEvent.setup()
+    await dayLogsRepo.put({
+      date: '2026-12-29',
+      dayType: 'training',
+      entries: [],
+      updatedAt: 1,
+      touched: true,
+      session: { sessionId: s.Back.id, name: 'Back', exercises: [] },
+    })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Tuesday, today, Back, 6 exercises' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Tuesday' })).getByRole('button', { name: 'Swap with Thursday, Legs' }))
+    expect(await screen.findByText(/Today's log already started/)).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Tuesday, today, Legs, 5 exercises' }))
+    await user.click(within(screen.getByRole('dialog', { name: 'Tuesday' })).getByRole('button', { name: 'Swap with Thursday, Back' }))
+    await vi.waitFor(() => expect(screen.queryByText(/Today's log already started/)).not.toBeInTheDocument())
+  })
+
+  it('shows a week that was never set as "Not set", with a hint', async () => {
+    await resetDb()
+    await sessionsRepo.put({ name: 'Back', exercises: ex(6) })
+    renderPage()
+    expect(await screen.findByText("Set each day's session. Until then every day is a training day.")).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Monday, Not set' })).toBeInTheDocument()
+    expect(screen.getAllByText('Not set')).toHaveLength(7)
+    expect(screen.getAllByText('2,450 kcal')).toHaveLength(7)
   })
 })

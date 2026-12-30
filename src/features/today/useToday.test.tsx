@@ -200,10 +200,13 @@ describe('useToday and the weekly schedule', () => {
     const { result } = renderHook(() => useToday())
     await waitFor(() => expect(result.current.log?.dayType).toBe('rest'))
     await act(() => result.current.actions.toggle(result.current.log!.entries[0].id))
+    const loads = vi.spyOn(dayLogsRepo, 'getOrCreate')
     await act(async () => {
       await applyRemote([{ kind: 'schedule', id: 'week', data: { id: 'week', days: [null, null, back.id, null, null, null, null] }, updatedAt: Date.now() + 1000 }])
     })
-    await new Promise((r) => setTimeout(r, 50))
+    // The reload ran (and finished) and still left the started day alone.
+    await waitFor(() => expect(loads).toHaveBeenCalled())
+    await act(() => loads.mock.results[0].value)
     expect(result.current.log?.dayType).toBe('rest')
     expect((await dayLogsRepo.get('2026-12-30'))?.session).toBeUndefined()
   })
@@ -218,17 +221,29 @@ describe('useToday and the weekly schedule', () => {
     expect(result.current.log?.session?.sessionId).toBe(back.id)
   })
 
-  it('reloads when a session changes on another device', async () => {
+  it('an untouched today picks up a session edited on another device', async () => {
     on(2026, 12, 29)
     const { back } = await seedWeek()
     const { result } = renderHook(() => useToday())
     await waitFor(() => expect(result.current.log?.session?.name).toBe('Back'))
-    // The day is untouched, so a deleted session turns it into... still the snapshot; only a reload is asked for.
-    const loads = vi.spyOn(dayLogsRepo, 'getOrCreate')
     await act(async () => {
       await applyRemote([{ kind: 'session', id: back.id, data: { ...back, name: 'Back day' }, updatedAt: back.updatedAt + 1000 }])
     })
-    await waitFor(() => expect(loads).toHaveBeenCalled())
+    await waitFor(() => expect(result.current.log?.session?.name).toBe('Back day'))
+    expect((await dayLogsRepo.get('2026-12-29'))?.session?.name).toBe('Back day')
+  })
+
+  it('a started today keeps its copy when the session is edited elsewhere', async () => {
+    on(2026, 12, 29)
+    const { back } = await seedWeek()
+    const { result } = renderHook(() => useToday())
+    await waitFor(() => expect(result.current.log?.session).toBeDefined())
+    await act(() => result.current.actions.toggleExercise('e0'))
+    await act(async () => {
+      await applyRemote([{ kind: 'session', id: back.id, data: { ...back, name: 'Back day' }, updatedAt: back.updatedAt + 1000 }])
+    })
+    await waitFor(async () => expect((await dayLogsRepo.get('2026-12-29'))?.session?.exercises[0].done).toBe(true))
+    expect(result.current.log?.session?.name).toBe('Back')
   })
 
   it('a remote exercise tick and a local meal tick both survive', async () => {
