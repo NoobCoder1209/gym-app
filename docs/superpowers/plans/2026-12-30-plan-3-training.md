@@ -57,11 +57,86 @@ export type LoggedSession = { sessionId: string; name: string; exercises: Logged
 
 ## Review Focus
 
-1. **A session is deleted while it's in the schedule.** The schedule shows that day as "Rest (session deleted)" and treats it as rest. Restoring the session brings the day back. *(Task 2 test)*
+1. **A session is deleted while it's in the schedule.** The schedule shows that day as "Rest (session deleted)" and treats it as rest. *(Task 2 test)*
 2. **A session is edited after today's log was built.** Today keeps its snapshot, and "Update from session" on the training page refreshes undone exercises only. *(Task 3 test)*
 3. **Two devices: one reorders the week, the other edits a session.** Both survive, because they're different records. Two devices reordering the week resolve by LWW. Accepted. *(Task 1 sync test)*
 4. **Dragging on a phone.** A long-press starts the drag but a quick swipe still scrolls. Dropping outside the list cancels, and so does lifting on the starting row. *(Task 4 tests with pointer events)*
 5. **Week across midnight and DST.** `weekdayIndex` is correct for dates around a DST change, e.g. 2026-03-29 and 2026-10-25, and around the turn of the year. *(Task 2 test)*
+
+## Amendments after PR review (these override the task text below)
+
+**Server first (B2):** `supabase/migrations/0002_training_kinds.sql` widens `records_kind_check` inside `begin`/`commit`. It was **applied to the real project on 2026-12-30, before any client code**. `smoke.sql` now also checks that `session` and `schedule` pushes succeed and that an unknown kind is rejected (it passes). Task 5 step 1 is done.
+
+**Blockers**
+- **B1, cursor reset:**
+  - Dexie `version(3)` adds the `sessions` and `schedule` tables, with `.upgrade(tx => tx.table('syncState').delete('pullCursor'))`. That forces one full pull, which is idempotent. Without it, older builds that skipped the unknown kinds would never see them.
+  - Test: a v2 database with a cursor, opened as v3, has no cursor and pulls a session the server already had.
+- **B3, restore and backup:**
+  - Backup v2 adds `sessions: TrainingSession[]` and `schedule: WeekSchedule | null`. `readBackup` accepts versions 1 and 2. A **v1 file leaves sessions and the schedule as they are**.
+  - The restore loop names every kind explicitly. Sessions are tombstoned like meals. The schedule is overwritten, never tombstoned.
+  - The transaction scope and the `clear`/`bulkPut` calls include `db.sessions` and `db.schedule`.
+  - Test: a signed-in restore where the server has a session and a schedule that the backup lacks.
+- **B4, every hard-coded table list** gets the new tables:
+  - the hooks loop in `db.ts`
+  - the `applyRemote` transaction scope and the `tableOf` map in `records.ts`
+  - the `getOrCreate` transaction scope in `dayLogs.ts` (it now reads the schedule and sessions)
+  - `CHECKS` and the `isValidRecord` key type in `validate.ts`
+  - `scheduleRepo.get` seeding must not open a nested transaction that conflicts. Seed outside, or include the table in the caller's scope.
+- **B5, concurrent edits on Today:**
+  - The `unchanged` check in `useToday.commit` also compares `JSON.stringify(stored.session)` with the in-memory copy.
+  - `toggleExercise`, `setTodaySession` and `refreshSession` are `useToday` actions that go through `apply`. TrainingPage never writes the day itself.
+  - Test: a remote exercise tick on the stored day, then a local meal tick. Both survive.
+- **B6, today follows the schedule while it's untouched:**
+  - In `loadDay` and on remote changes, an **untouched** day (`!touched`) whose day type or session differs from what the schedule says is rebuilt through `putUntouched`, extended to allow days that aren't empty. The refill passes the session.
+  - The `onRemoteChanges` filter adds `schedule:week` and `session:`.
+  - A touched day is never rebuilt. In that case SchedulePage shows a toast with an **Apply to today** button, which calls `setTodaySession`.
+  - Tests:
+    - a remote schedule arriving after an untouched today rebuilds it
+    - the same with a touched today does not
+    - the refill keeps the session
+    - a reload fires on `schedule:` and `session:` keys
+
+**Should-fix**
+- **S2, unset schedule:** while `schedule.updatedAt === 0` (never set), new days stay **training with no session** (today's behaviour), with the "No session planned / Pick a session" card.
+- **S3, weekday:**
+  - `weekdayIndex` is `(new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7`, and it throws on anything that isn't `YYYY-MM-DD`.
+  - Vitest runs with `TZ=Europe/Sofia` (via `test.env.TZ` or the script), so the DST tests mean something.
+- **S4, drag on iOS:**
+  - Rows keep `touch-action: pan-y`. On activation a **non-passive** `touchmove` listener (added with `addEventListener` and a ref, never React's `onTouchMove`) calls `preventDefault` while dragging.
+  - `pointercancel` cancels, before and after activation.
+  - Rows and chips get `user-select: none`, `-webkit-user-select: none`, `-webkit-touch-callout: none` and `-webkit-tap-highlight-color: transparent`, and `contextmenu` is prevented.
+  - The `click` after a drop is swallowed.
+  - Row rectangles are cached at activation and hit-tested by `clientY` (no `elementFromPoint`).
+  - `setPointerCapture` is wrapped in try/catch.
+  - All 7 rows fit on a 375×667 screen with the tab bar. If not, auto-scroll near the edges.
+  - No haptics on iPhone (`vibrate` is unsupported). It's a no-op.
+  - Manual on-device check: holding and dragging swaps, a quick swipe scrolls, and no text selection or callout appears.
+- **S5, accessibility:**
+  - Tapping uses `onClick`. Each row is a `<button>` named like "Monday, Chest, 6 exercises".
+  - The sheet moves focus in and back out on close.
+  - An `aria-live="polite"` region announces "Monday is now Legs, Thursday is now Chest".
+  - "Swap with…" shows each day's current session.
+  - `prefers-reduced-motion` turns off the lift animation.
+  - Test: the sheet works by role and name with no pointer events.
+- **S6, validation is structural only (no UI limits):**
+  - a session has text `id`, string `name`, and exercises with text `id` and positive integer `sets` and `reps`
+  - the schedule has `id === 'week'` and exactly 7 entries, each null or text
+  - a day log's optional `session` has `sessionId`, `name` and exercises with a boolean `done`
+  - The editor's 1–20 sets and 1–100 reps are UI-only.
+- **S7, refresh rules:**
+  - `refreshSession` matches exercises by `id`. Order follows the session. Removed exercises that were done stay at the end; removed exercises that weren't done are dropped. The name updates.
+  - The editor keeps exercise ids through edits and reordering, with new ids only on add.
+  - "Update from session" is hidden when the source session is deleted or missing.
+  - Review Focus 1 no longer promises that restoring a session brings the day back; there is no undelete.
+- **S8, the manual switch:**
+  - `setTodaySession(log, session | null, targetDayType, meals, foods, swapMeals)`.
+  - The existing training ↔ rest switch on Today clears the session when switching to rest if no exercise is done. Otherwise it keeps the session and its done state.
+
+**Nits adopted**
+- The single `week` record is last-write-wins (accepted). `setDay` and `swap` read the stored record inside their read-write transaction and use `stamp(stored)`. SchedulePage reloads on `schedule:week`.
+- Tests stub `elementFromPoint` and `setPointerCapture`, and use `userEvent.setup({ advanceTimers })` or `fireEvent.pointer*`.
+- Escape cancels on desktop only. On the phone, dropping outside the list cancels.
+- Plan's "N sessions" counts live sessions only.
 
 ---
 
