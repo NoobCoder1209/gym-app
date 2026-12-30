@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b",
-    "lint": "oxlint"
+    "lint": "oxlint",
+    "check:sw": "grep -Eq \"self\\.skipWaiting\\(\\),[A-Za-z_$]+\\.clientsClaim\\(\\)\" dist/sw.js && grep -q \"cleanupOutdatedCaches()\" dist/sw.js || (echo \"dist/sw.js does not skip waiting and claim clients: the update would wait for every tab to close\" >&2; exit 1)"
   },
   "dependencies": {
     "@fontsource/manrope": "^6.0.0",

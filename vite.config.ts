@@ -1,14 +1,25 @@
 /// <reference types="vitest/config" />
+import { execSync } from 'node:child_process'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/** Short commit of the build: CI's GITHUB_SHA, else the local checkout, else "dev". */
+function appVersion(): string {
+  if (process.env.GITHUB_SHA) return process.env.GITHUB_SHA.slice(0, 7)
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || 'dev'
+  } catch {
+    return 'dev'
+  }
+}
+
 // https://vite.dev/config/
 export default defineConfig({
   base: '/gym-app/',
   define: {
-    __APP_VERSION__: JSON.stringify((process.env.GITHUB_SHA ?? 'dev').slice(0, 7)),
+    __APP_VERSION__: JSON.stringify(appVersion()),
     __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
   },
   plugins: [
@@ -20,6 +31,12 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,svg,woff2}'],
+        // With injectRegister: false the plugin no longer turns these on for autoUpdate, so set
+        // them here. Without them a new version waits until every copy of the app is closed,
+        // which on iOS can be days. `npm run check:sw` verifies the built service worker.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
       },
       manifest: {
         name: 'Gym',
