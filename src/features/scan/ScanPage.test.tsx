@@ -30,6 +30,19 @@ vi.mock('../../core/off', async (importOriginal) => ({
 
 const lookup = vi.mocked(lookupBarcode)
 
+const label = vi.hoisted(() => ({ pickPhoto: vi.fn(), preprocess: vi.fn(), readLabel: vi.fn() }))
+vi.mock('../../label/capture', () => ({ pickPhoto: label.pickPhoto }))
+vi.mock('../../label/preprocess', () => ({ preprocess: label.preprocess }))
+vi.mock('../../label/ocr', () => ({ readLabel: label.readLabel, OCR_READY_KEY: 'gym:ocr-ready' }))
+
+function labelReads(text: string) {
+  label.pickPhoto.mockResolvedValue(new File(['x'], 'label.jpg'))
+  label.preprocess.mockResolvedValue({ canvas: document.createElement('canvas'), thumbUrl: 'data:,', release: vi.fn() })
+  const words = text.split('\n').flatMap((l, line) => l.split(/\s+/).filter(Boolean).map((t) => ({ text: t, confidence: 95, line })))
+  label.readLabel.mockResolvedValue({ text, words })
+  Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:photo'), revokeObjectURL: vi.fn() })
+}
+
 const oatsDraft: FoodDraft = {
   name: 'Rolled oats',
   nameOriginal: 'Овесени ядки',
@@ -69,7 +82,7 @@ describe('ScanPage', () => {
     expect(screen.getByRole('heading', { name: 'Add food' })).toBeInTheDocument()
     expect(screen.getByLabelText('Search your foods')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Scan a barcode/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Photo of label' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Photo of label' })).toBeEnabled()
     expect(screen.getByRole('button', { name: 'Enter manually' })).toBeEnabled()
   })
 
@@ -112,6 +125,49 @@ describe('ScanPage', () => {
     expect(await screen.findByRole('dialog', { name: 'Add Rolled oats' })).toBeInTheDocument()
     expect((await foodsRepo.all())).toHaveLength(1)
     expect((await foodsRepo.byBarcode(CODE))?.incomplete).toBeUndefined()
+  })
+
+  it('a barcode that found nothing can be filled from a label photo, keeping the barcode', async () => {
+    const user = userEvent.setup()
+    lookup.mockResolvedValue({ status: 'not_found' })
+    labelReads('на 100 g\nЕнергия 1520 kJ / 363 kcal\nМазнини 9,8 g\nВъглехидрати 58 g\nВлакнини 6,1 g\nБелтъци 11 g')
+    renderScan()
+    await scan(user)
+    await screen.findByText("Not in the food database. Enter it once and it's saved")
+    await user.click(screen.getByRole('button', { name: 'Photo of label' }))
+    await user.click(await screen.findByRole('button', { name: 'Take photo' }))
+    await screen.findByRole('heading', { name: 'Check the label' })
+    await user.type(screen.getByLabelText('Name'), 'Oat biscuits')
+    await user.click(screen.getByRole('button', { name: 'Save food' }))
+    expect(await screen.findByRole('dialog', { name: 'Add Oat biscuits' })).toBeInTheDocument()
+    const saved = await foodsRepo.byBarcode(CODE)
+    expect(saved?.source).toBe('label')
+    expect(saved?.per100.kcal).toBe(363)
+  })
+
+  it('"Photo of label" from the start screen fills a new food', async () => {
+    const user = userEvent.setup()
+    labelReads('per 100 g\nEnergy 404 kcal\nFat 15 g\nCarbohydrate 57 g\nProtein 7,4 g\nFibre 3,1 g')
+    renderScan()
+    await user.click(screen.getByRole('button', { name: 'Photo of label' }))
+    await user.click(await screen.findByRole('button', { name: 'Choose from Photos' }))
+    expect(await screen.findByLabelText('kcal')).toHaveValue('404')
+  })
+
+  it('an Open Food Facts product with no nutrients offers "Photo of label" on its form', async () => {
+    const user = userEvent.setup()
+    lookup.mockResolvedValue({ status: 'found', draft: { ...oatsDraft, per100: nutrients(0), incomplete: true } })
+    labelReads('на 100 g\nЕнергия 389 kcal\nМазнини 7 g\nВъглехидрати 60 g\nБелтъци 13 g\nВлакнини 10 g')
+    renderScan()
+    await scan(user)
+    await screen.findByText(/Check these values/)
+    await user.click(screen.getByRole('button', { name: 'Photo of label' }))
+    await user.click(await screen.findByRole('button', { name: 'Take photo' }))
+    await screen.findByRole('heading', { name: 'Check the label' })
+    await user.click(screen.getByRole('button', { name: 'Save food' }))
+    await screen.findByRole('dialog', { name: 'Add Rolled oats' })
+    expect(await foodsRepo.all()).toHaveLength(1)
+    expect((await foodsRepo.byBarcode(CODE))?.per100.kcal).toBe(389)
   })
 
   it('opens the form with the barcode when the product is not found', async () => {

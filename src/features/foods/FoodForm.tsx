@@ -7,12 +7,19 @@ import type { Food, Nutrients } from '../../core/types'
 import { foodsRepo } from '../../db/foods'
 import { PlusIcon, CloseIcon } from '../shared/icons'
 import { MACROS } from '../shared/macros'
-import { Button, Chip, TextField } from '../shared/ui'
+import { Button, Chip, Sheet, TextField } from '../shared/ui'
 import { StaleBanner } from '../shared/StaleBanner'
 import { useRemoteChange } from '../shared/useRemoteChange'
 
-/** `updatedAt` of an existing food is the version being edited; saving over a newer one is refused. */
-export type FoodFormInitial = Partial<FoodDraft> & { id?: string; updatedAt?: number }
+/**
+ * `updatedAt` of an existing food is the version being edited; saving over a newer one is refused.
+ * `per100` may be partial (a label photo): missing values show empty, not 0.
+ */
+export type FoodFormInitial = Omit<Partial<FoodDraft>, 'per100'> & {
+  per100?: Partial<Nutrients>
+  id?: string
+  updatedAt?: number
+}
 
 type UnitRow = { key: number; label: string; grams: string }
 
@@ -35,6 +42,12 @@ type FoodFormProps = {
   notice?: string
   onSaved: (food: Food) => void
   submitLabel?: string
+  /** Values read from a label photo (blue border). */
+  readFields?: ReadonlySet<keyof Nutrients>
+  /** Read values it's unsure about (amber border, "· check"). */
+  checkFields?: ReadonlySet<keyof Nutrients>
+  /** The label photo: a thumbnail, and the full size for tap-to-view. */
+  photo?: { thumb: string; full?: string }
 }
 
 /**
@@ -72,7 +85,18 @@ function FoodFormFields({
   submitLabel = 'Save food',
   blocked,
   onStale,
+  readFields,
+  checkFields,
+  photo,
 }: FoodFormProps & { blocked: boolean; onStale: () => void }) {
+  // Marks clear as the owner edits a value: they've looked at it.
+  const [tones, setTones] = useState(() => {
+    const t = new Map<keyof Nutrients, 'read' | 'check'>()
+    for (const k of readFields ?? []) t.set(k, 'read')
+    for (const k of checkFields ?? []) t.set(k, 'check')
+    return t
+  })
+  const [viewing, setViewing] = useState(false)
   const [name, setName] = useState(initial?.name ?? '')
   const [nameOriginal, setNameOriginal] = useState(initial?.nameOriginal ?? '')
   const [barcode, setBarcode] = useState(initial?.barcode ?? '')
@@ -81,7 +105,9 @@ function FoodFormFields({
   // without an energy value, gets kcal from its macros until the owner types one.
   const startAuto =
     initial?.per100?.kcal === undefined ||
-    (initial.incomplete === true && initial.per100.kcal === 0 && kcalFromMacros(initial.per100) > 0)
+    (initial.incomplete === true &&
+      initial.per100.kcal === 0 &&
+      kcalFromMacros({ protein: 0, carbs: 0, fat: 0, fibre: 0, ...initial.per100 }) > 0)
   const [values, setValues] = useState<Record<keyof Nutrients, string>>(() => {
     const v = {
       kcal: toText(initial?.per100?.kcal),
@@ -100,6 +126,12 @@ function FoodFormFields({
   const [saving, setSaving] = useState(false)
 
   function setField(key: keyof Nutrients, value: string) {
+    setTones((t) => {
+      if (!t.has(key)) return t
+      const next = new Map(t)
+      next.delete(key)
+      return next
+    })
     // Typing kcal switches to manual. Clearing it goes back to calculated; the value is filled in
     // when the field loses focus (filling it while the owner is still typing would fight them).
     const manual = key === 'kcal' ? value.trim() !== '' : kcalManual
@@ -186,8 +218,25 @@ function FoodFormFields({
       {notice && <p className="rounded-xl bg-raised px-3.5 py-3 text-[14px] text-secondary">{notice}</p>}
       {initial?.incomplete && (
         <p className="rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-3 text-[14px] text-text">
-          Check these values. Some were missing from the food database and are set to 0.
+          {initial.source === 'label'
+            ? 'Values with an amber border were hard to read. Check them against the label.'
+            : 'Check these values. Some were missing from the food database and are set to 0.'}
         </p>
+      )}
+      {photo && (
+        <button
+          type="button"
+          aria-label="View the photo full size"
+          onClick={() => photo.full && setViewing(true)}
+          className="block h-24 w-full overflow-hidden rounded-[14px] bg-raised"
+        >
+          <img src={photo.thumb} alt="Your label photo" className="size-full object-cover" />
+        </button>
+      )}
+      {viewing && photo?.full && (
+        <Sheet label="Label photo" onClose={() => setViewing(false)}>
+          <img src={photo.full} alt="The label photo, full size" className="w-full rounded-xl" />
+        </Sheet>
       )}
 
       <TextField label="Name" hint="In English" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
@@ -225,9 +274,22 @@ function FoodFormFields({
             onChange={(e) => setField(f.key, e.target.value)}
             onBlur={f.key === 'kcal' ? fillKcalIfEmpty : undefined}
             className={f.key === 'kcal' ? 'col-span-2' : ''}
+            tone={tones.get(f.key)}
           />
         ))}
       </div>
+      {(readFields || checkFields) && (
+        <div className="-mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-muted">
+          <span className="flex items-center gap-1.5">
+            <i className="inline-block size-3 rounded-[4px] border-[1.5px] border-read" />
+            read from label
+          </span>
+          <span className="flex items-center gap-1.5">
+            <i className="inline-block size-3 rounded-[4px] border-[1.5px] border-carbs" />
+            not sure, check it
+          </span>
+        </div>
+      )}
 
       <div>
         <div className="mb-1.5 text-[13px] font-semibold text-secondary">Units</div>

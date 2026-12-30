@@ -105,6 +105,7 @@ export function TextField({
   suffix,
   className = '',
   dot,
+  tone,
   ...input
 }: InputHTMLAttributes<HTMLInputElement> & {
   label: string
@@ -113,22 +114,35 @@ export function TextField({
   suffix?: string
   /** Macro colour dot before the label. */
   dot?: string
+  /** A value read from a label photo: "read" (blue) or "check" (amber, "· check"). */
+  tone?: 'read' | 'check'
 }) {
   const id = useId()
+  const border = invalid
+    ? 'border-warn'
+    : tone === 'check'
+      ? 'border-carbs'
+      : tone === 'read'
+        ? 'border-read'
+        : 'border-transparent focus-within:border-accent'
   return (
-    <div className={className}>
-      <label htmlFor={id} className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-secondary">
-        {dot && <i className="inline-block size-2 rounded-full" style={{ background: dot }} />}
-        {label}
-      </label>
-      <div
-        className={`flex min-h-11 items-center rounded-xl border bg-chip px-3 ${
-          invalid ? 'border-warn' : 'border-transparent focus-within:border-accent'
-        }`}
-      >
+    <div className={className} data-tone={tone}>
+      <div className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold text-secondary">
+        <label htmlFor={id} className="flex items-center gap-1.5">
+          {dot && <i className="inline-block size-2 rounded-full" style={{ background: dot }} />}
+          {label}
+        </label>
+        {tone === 'check' && (
+          <span id={`${id}-check`} className="text-carbs">
+            · check
+          </span>
+        )}
+      </div>
+      <div className={`flex min-h-11 items-center rounded-xl border-[1.5px] bg-chip px-3 ${border}`}>
         <input
           id={id}
           aria-invalid={invalid || undefined}
+          aria-describedby={tone === 'check' ? `${id}-check` : undefined}
           className="w-full min-w-0 bg-transparent py-2 outline-none placeholder:text-muted"
           {...input}
         />
