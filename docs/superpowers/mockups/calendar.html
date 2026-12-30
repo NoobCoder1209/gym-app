@@ -1,0 +1,145 @@
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  .phones{display:flex;gap:26px;flex-wrap:wrap;justify-content:center;margin-top:14px}
+  .pick{display:flex;flex-direction:column;align-items:center;gap:10px;cursor:pointer;padding:10px;border-radius:18px;border:2px solid transparent;transition:border-color .2s}
+  .pick.selected{border-color:#3b82f6}
+  .pick h3{margin:4px 0 0}
+  .pick p{margin:0;max-width:290px;font-size:13px;opacity:.8;text-align:center}
+  .ph{width:300px;height:640px;border-radius:40px;overflow:hidden;position:relative;box-shadow:0 24px 60px rgba(0,0,0,.4);border:7px solid #050607;background:#16181c;color:#e9ebee;font-family:Manrope,sans-serif;font-size:14px}
+  .pad{padding:20px 16px 0}
+  .h1{font-size:26px;font-weight:800;letter-spacing:-.03em}
+  .mon{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-weight:700}
+  .mon span{color:#3b82f6;font-size:18px}
+  .wd{display:grid;grid-template-columns:repeat(7,1fr);font-size:10px;color:#7d848e;text-align:center;margin-top:10px}
+  .grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:6px}
+  .grid div{aspect-ratio:1;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;font-weight:700;position:relative}
+  .grid small{font-size:8px;font-weight:600;opacity:.8}
+  .ok{background:#163a26;color:#86efac}
+  .near{background:#3a3016;color:#fcd34d}
+  .over{background:#3a1d16;color:#fdba74}
+  .none{background:#1f2329;color:#5b626b}
+  .fut{color:#3a3f47}
+  .sel{outline:2px solid #3b82f6}
+  .gym:after{content:"";position:absolute;bottom:4px;width:4px;height:4px;border-radius:50%;background:#3b82f6}
+  .leg{display:flex;gap:10px;flex-wrap:wrap;font-size:10px;color:#7d848e;margin-top:8px}
+  .leg i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+  .card{margin-top:12px;background:#1f2329;border-radius:16px;padding:12px 14px}
+  .card .t{display:flex;justify-content:space-between;font-weight:700}
+  .card .t span{font-weight:500;color:#7d848e;font-size:12px}
+  .stack{display:flex;gap:3px;height:7px;margin-top:8px}
+  .stack i{border-radius:3px}
+  .mini{display:grid;grid-template-columns:repeat(4,1fr);margin-top:8px;font-size:10px;color:#7d848e}
+  .mini b{display:block;color:#e9ebee;font-size:13px}
+  .wk{margin-top:12px;background:#1f2329;border-radius:16px;padding:12px 14px}
+  .wk .h{display:flex;justify-content:space-between;align-items:baseline}
+  .wk .h b{font-size:15px}
+  .wk .h span{font-size:12px;color:#7d848e}
+  .bars{display:flex;gap:6px;align-items:flex-end;height:70px;margin-top:10px;position:relative}
+  .bars .tgt{position:absolute;left:0;right:0;border-top:1.5px dashed #5b626b}
+  .bars div{flex:1;border-radius:5px 5px 2px 2px;background:#2f5ea8;position:relative}
+  .bars div.o{background:#c2410c}
+  .bars div.e{background:#262a30}
+  .days{display:flex;gap:6px;font-size:10px;color:#7d848e;margin-top:4px}
+  .days span{flex:1;text-align:center}
+  .avg{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:10px;font-size:10px;color:#7d848e}
+  .avg b{display:block;font-size:14px;color:#e9ebee}
+  .gl{display:flex;gap:6px;margin-top:8px;font-size:11px;color:#a7adb5}
+  .gl span{background:#272b31;border-radius:8px;padding:4px 8px}
+  .heat{display:grid;grid-template-columns:repeat(13,1fr);gap:3px;margin-top:10px}
+  .heat i{aspect-ratio:1;border-radius:3px;background:#1f2329}
+  .heat i.a{background:#14532d}.heat i.b{background:#16a34a}.heat i.c{background:#ca8a04}.heat i.d{background:#c2410c}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .stats div{background:#1f2329;border-radius:14px;padding:10px 12px;font-size:11px;color:#7d848e}
+  .stats b{display:block;font-size:22px;color:#e9ebee;font-weight:800;letter-spacing:-.02em}
+  .row{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #23262c;font-size:13px}
+  .row span{color:#7d848e}
+  .tabs{position:absolute;left:0;right:0;bottom:0;height:66px;background:#1c1f24;border-top:1px solid #272b31;display:flex;align-items:center;justify-content:space-around;font-size:10px;color:#7d848e;padding-bottom:6px}
+  .tabs .scan{width:52px;height:52px;border-radius:18px;background:#3b82f6;margin-top:-26px}
+  .tabs .on{color:#e9ebee}
+</style>
+
+<h2>Calendar: three ways to look back</h2>
+<p class="subtitle">Same data: December so far, with your target 2,450 kcal on training days and 2,150 on rest days. Pick one, or tell me what to mix.</p>
+
+<div class="phones">
+
+<div class="pick" data-choice="cal-a" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="h1">Calendar</div>
+    <div class="mon"><span>‹</span>December 2026<span>›</span></div>
+    <div class="wd"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+    <div class="grid">
+      <div class="none">1</div><div class="ok gym">2</div><div class="ok">3</div><div class="near gym">4</div><div class="ok gym">5</div><div class="over">6</div><div class="ok">7</div>
+      <div class="ok gym">8</div><div class="ok gym">9</div><div class="near">10</div><div class="ok gym">11</div><div class="ok gym">12</div><div class="over">13</div><div class="none">14</div>
+      <div class="ok gym">15</div><div class="near gym">16</div><div class="ok">17</div><div class="ok gym">18</div><div class="ok gym">19</div><div class="ok">20</div><div class="ok">21</div>
+      <div class="ok gym">22</div><div class="ok gym">23</div><div class="over">24</div><div class="over">25</div><div class="near">26</div><div class="ok gym">27</div><div class="ok">28</div>
+      <div class="ok gym">29</div><div class="sel ok gym">30</div><div class="fut">31</div><div></div><div></div><div></div><div></div>
+    </div>
+    <div class="leg"><span><i style="background:#163a26"></i>on target</span><span><i style="background:#3a3016"></i>a bit under</span><span><i style="background:#3a1d16"></i>over</span><span><i style="background:#1f2329"></i>not logged</span><span>• trained</span></div>
+    <div class="card">
+      <div class="t">Tue 30 Dec<span>Back · 6 of 6 done</span></div>
+      <div class="stack"><i style="flex:27;background:#f43f5e"></i><i style="flex:40;background:#f59e0b"></i><i style="flex:21;background:#a855f7"></i><i style="flex:4;background:#22c55e"></i><i style="flex:8;background:#262a30"></i></div>
+      <div class="mini"><div><b>2,380</b>of 2,450</div><div><b>164 g</b>protein</div><div><b>271 g</b>carbs</div><div><b>66 g</b>fat</div></div>
+    </div>
+  </div><div class="tabs"><span>Today</span><span class="on">Calendar</span><div class="scan"></div><span>Plan</span><span>Settings</span></div></div>
+  <h3>A. Month grid</h3>
+  <p>Each day is coloured by how close you got to that day's target, and a dot marks training days. Tap a day to see its card below; tap the card to open the full day.</p>
+</div>
+
+<div class="pick" data-choice="cal-b" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="h1">Calendar</div>
+    <div class="mon"><span>‹</span>Week of 28 Dec<span>›</span></div>
+    <div class="wk">
+      <div class="h"><b>Calories</b><span>avg 2,330 / day</span></div>
+      <div class="bars"><div class="tgt" style="bottom:52px"></div>
+        <div style="height:50px"></div><div style="height:54px"></div><div class="o" style="height:62px"></div><div style="height:48px"></div><div style="height:51px"></div><div class="e" style="height:4px"></div><div class="e" style="height:4px"></div>
+      </div>
+      <div class="days"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+    </div>
+    <div class="wk">
+      <div class="h"><b>Average per day</b><span>5 days logged</span></div>
+      <div class="avg"><div><b style="color:#f43f5e">158 g</b>protein</div><div><b style="color:#f59e0b">262 g</b>carbs</div><div><b style="color:#a855f7">68 g</b>fat</div><div><b style="color:#22c55e">27 g</b>fibre</div></div>
+      <div class="gl"><span>Protein target hit 4 of 5</span><span>Trained 4 of 4</span></div>
+    </div>
+    <div style="margin-top:8px">
+      <div class="row">Mon 28 · Chest<span>2,410 kcal</span></div>
+      <div class="row">Tue 29 · Back<span>2,470 kcal</span></div>
+      <div class="row">Wed 30 · Rest<span style="color:#fdba74">2,560 over</span></div>
+    </div>
+  </div><div class="tabs"><span>Today</span><span class="on">Calendar</span><div class="scan"></div><span>Plan</span><span>Settings</span></div></div>
+  <h3>B. Week at a glance</h3>
+  <p>One week per screen: a calorie bar per day against the dashed target, weekly macro averages and how often you hit protein. Swipe for earlier weeks.</p>
+</div>
+
+<div class="pick" data-choice="cal-c" onclick="toggleSelect(this)">
+  <div class="ph"><div class="pad">
+    <div class="h1">History</div>
+    <div class="stats">
+      <div><b>23</b>days on target this month</div>
+      <div><b>17</b>sessions trained</div>
+      <div><b>2,360</b>avg kcal, last 7 days</div>
+      <div><b>159 g</b>avg protein, last 7 days</div>
+    </div>
+    <div style="margin-top:14px;font-size:12px;color:#a7adb5;font-weight:700">Last 13 weeks</div>
+    <div class="heat">
+      <i class="a"></i><i class="b"></i><i class="b"></i><i></i><i class="c"></i><i class="b"></i><i class="b"></i><i class="a"></i><i class="b"></i><i class="d"></i><i class="b"></i><i class="b"></i><i class="b"></i>
+      <i class="b"></i><i class="b"></i><i class="c"></i><i class="b"></i><i class="b"></i><i class="a"></i><i class="b"></i><i class="b"></i><i class="c"></i><i class="b"></i><i class="b"></i><i class="d"></i><i class="b"></i>
+      <i class="b"></i><i></i><i class="b"></i><i class="b"></i><i class="c"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="a"></i><i class="b"></i><i class="b"></i>
+      <i class="c"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="d"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="c"></i><i class="b"></i>
+      <i class="b"></i><i class="b"></i><i class="a"></i><i class="b"></i><i></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="c"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i>
+      <i class="b"></i><i class="c"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="d"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i>
+      <i class="b"></i><i class="b"></i><i class="b"></i><i class="d"></i><i class="b"></i><i class="b"></i><i class="c"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i><i class="b"></i>
+    </div>
+    <div class="leg" style="margin-top:6px"><span><i style="background:#16a34a"></i>on target</span><span><i style="background:#ca8a04"></i>under</span><span><i style="background:#c2410c"></i>over</span><span><i style="background:#1f2329"></i>none</span></div>
+    <div style="margin-top:12px">
+      <div class="row">Tue 30 Dec · Back<span>2,380 kcal</span></div>
+      <div class="row">Mon 29 Dec · Chest<span>2,470 kcal</span></div>
+      <div class="row">Sun 28 Dec · Rest<span>2,090 kcal</span></div>
+    </div>
+  </div><div class="tabs"><span>Today</span><span class="on">Calendar</span><div class="scan"></div><span>Plan</span><span>Settings</span></div></div>
+  <h3>C. Stats and streak map</h3>
+  <p>Headline numbers on top (days on target, sessions, 7-day averages), a 3-month colour map like a GitHub streak, then a list of recent days.</p>
+</div>
+
+</div>
