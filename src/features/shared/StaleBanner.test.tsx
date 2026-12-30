@@ -1,7 +1,8 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { db } from '../../db/db'
 import { dayTypesRepo } from '../../db/dayTypes'
 import { foodsRepo } from '../../db/foods'
 import { mealsRepo } from '../../db/meals'
@@ -75,5 +76,55 @@ describe('editors and records changed by a sync', () => {
       await applyRemote([{ kind: 'food', id: 'other', data: { ...food, id: 'other' }, updatedAt: 5 }])
     })
     expect(screen.queryByText(BANNER)).not.toBeInTheDocument()
+  })
+})
+
+describe('editors and a newer copy they were not told about', () => {
+  it('FoodForm refuses to save over it', async () => {
+    const user = userEvent.setup()
+    const food = await foodsRepo.put({ name: 'Rice', per100: { kcal: 130, protein: 0, carbs: 0, fat: 0, fibre: 0 }, per: 'g', units: [], source: 'manual' })
+    const onSaved = vi.fn()
+    render(<FoodForm initial={food} onSaved={onSaved} />)
+    // Written before the form subscribed (or by another tab): no event.
+    await db.foods.put({ ...food, name: 'Basmati', updatedAt: food.updatedAt + 50 })
+    await user.click(screen.getByRole('button', { name: 'Save food' }))
+    expect(await screen.findByText(BANNER)).toBeInTheDocument()
+    expect(onSaved).not.toHaveBeenCalled()
+    expect((await foodsRepo.get(food.id))?.name).toBe('Basmati')
+  })
+
+  it('MealEditor refuses to save over it', async () => {
+    const user = userEvent.setup()
+    const meal = await mealsRepo.put({ name: 'Bowl', items: [] })
+    render(
+      <MemoryRouter>
+        <MealEditor meal={meal} />
+      </MemoryRouter>,
+    )
+    await db.meals.put({ ...meal, name: 'Big bowl', updatedAt: meal.updatedAt + 50 })
+    await user.click(screen.getByRole('button', { name: 'Save meal' }))
+    expect(await screen.findByText(BANNER)).toBeInTheDocument()
+    expect((await mealsRepo.get(meal.id))?.name).toBe('Big bowl')
+  })
+
+  it('DayTypeEditor refuses to save over it, but saves twice in a row', async () => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter>
+        <DayTypeEditor id="rest" />
+      </MemoryRouter>,
+    )
+    await screen.findByDisplayValue('2150')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Saved')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('Saved')
+    expect(screen.queryByText(BANNER)).not.toBeInTheDocument()
+
+    const rest = await dayTypesRepo.get('rest')
+    await db.dayTypes.put({ ...rest, targets: { ...rest.targets, kcal: 1900 }, kcalManual: true, updatedAt: rest.updatedAt + 50 })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(BANNER)).toBeInTheDocument()
+    expect((await dayTypesRepo.get('rest')).targets.kcal).toBe(1900)
   })
 })

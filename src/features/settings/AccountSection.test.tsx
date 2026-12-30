@@ -66,6 +66,7 @@ describe('AccountSection', () => {
     ['bad_code', "That code didn't work or has expired. Check the latest email or send a new one."],
     ['rate_limited', 'Too many emails sent. Try again in an hour.'],
     ['offline', "No connection. Try again when you're online."],
+    ['too_many_tries', 'Too many tries. Wait a few minutes.'],
   ])('shows the %s error for a code', async (reason, text) => {
     const user = userEvent.setup()
     render(<AccountSection />)

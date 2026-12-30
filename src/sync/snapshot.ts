@@ -1,7 +1,7 @@
 import { getSession } from './auth'
 import { supabase } from './client'
 import type { SyncRecord } from './records'
-import { supabaseRemote } from './remote'
+import { RemoteError, supabaseRemote } from './remote'
 
 /**
  * Every record on the server, for a restore that must replace the server's data too. Null when
@@ -12,9 +12,6 @@ export async function serverSnapshot(): Promise<SyncRecord[] | null> {
   if (!supabase) return null
   const { status } = getSession()
   if (status === 'off' || status === 'signed_out') return null
-  if (status === 'expired') {
-    const { RemoteError } = await import('./remote')
-    throw new RemoteError('expired', 'Session expired')
-  }
+  if (status === 'expired') throw new RemoteError('expired', 'Session expired')
   return supabaseRemote(supabase).listAll()
 }

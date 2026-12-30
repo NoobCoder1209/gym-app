@@ -11,7 +11,8 @@ import { Button, Chip, TextField } from '../shared/ui'
 import { StaleBanner } from '../shared/StaleBanner'
 import { useRemoteChange } from '../shared/useRemoteChange'
 
-export type FoodFormInitial = Partial<FoodDraft> & { id?: string }
+/** `updatedAt` of an existing food is the version being edited; saving over a newer one is refused. */
+export type FoodFormInitial = Partial<FoodDraft> & { id?: string; updatedAt?: number }
 
 type UnitRow = { key: number; label: string; grams: string }
 
@@ -45,17 +46,21 @@ export function FoodForm(props: FoodFormProps) {
   const [version, setVersion] = useState(0)
   const id = initial?.id
   const [changed, reset] = useRemoteChange(id ? [`food:${id}`] : [])
+  // Also caught on save: a change made before this form subscribed (or in another tab).
+  const [staleOnSave, setStaleOnSave] = useState(false)
+  const stale = changed || staleOnSave
   async function reload() {
     if (!id) return
     const latest = await foodsRepo.get(id)
     if (latest) setInitial(latest)
     setVersion((v) => v + 1)
+    setStaleOnSave(false)
     reset()
   }
   return (
     <>
-      {changed && <StaleBanner onReload={() => void reload()} />}
-      <FoodFormFields key={version} {...props} initial={initial} blocked={changed} />
+      {stale && <StaleBanner onReload={() => void reload()} />}
+      <FoodFormFields key={version} {...props} initial={initial} blocked={stale} onStale={() => setStaleOnSave(true)} />
     </>
   )
 }
@@ -66,7 +71,8 @@ function FoodFormFields({
   onSaved,
   submitLabel = 'Save food',
   blocked,
-}: FoodFormProps & { blocked: boolean }) {
+  onStale,
+}: FoodFormProps & { blocked: boolean; onStale: () => void }) {
   const [name, setName] = useState(initial?.name ?? '')
   const [nameOriginal, setNameOriginal] = useState(initial?.nameOriginal ?? '')
   const [barcode, setBarcode] = useState(initial?.barcode ?? '')
@@ -144,6 +150,13 @@ function FoodFormFields({
     if (!canSave) return
     setSaving(true)
     try {
+      if (initial?.id && initial.updatedAt !== undefined) {
+        const stored = await foodsRepo.get(initial.id)
+        if (stored && stored.updatedAt !== initial.updatedAt) {
+          onStale()
+          return
+        }
+      }
       const food = await foodsRepo.put({
         ...(initial?.id ? { id: initial.id } : {}),
         name: name.trim(),

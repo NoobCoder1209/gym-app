@@ -8,6 +8,7 @@ import { syncedAgo } from './syncedAgo'
 const SEND_ERRORS: Record<Exclude<SendResult, { ok: true }>['reason'], string> = {
   invalid_email: 'Enter a valid email address.',
   rate_limited: 'Too many emails sent. Try again in an hour.',
+  too_many_tries: 'Too many tries. Wait a few minutes.',
   offline: "No connection. Try again when you're online.",
   error: "Couldn't send the code. Try again in a moment.",
   too_soon: 'A code was just sent. Wait a minute before asking for another.',
@@ -17,6 +18,7 @@ const VERIFY_ERRORS: Record<Exclude<VerifyResult, { ok: true }>['reason'], strin
   // Supabase can't tell a wrong code from an expired one, so one message covers both.
   bad_code: "That code didn't work or has expired. Check the latest email or send a new one.",
   rate_limited: 'Too many emails sent. Try again in an hour.',
+  too_many_tries: 'Too many tries. Wait a few minutes.',
   offline: "No connection. Try again when you're online.",
   error: "Couldn't sign in. Try again in a moment.",
 }

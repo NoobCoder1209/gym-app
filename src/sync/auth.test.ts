@@ -71,9 +71,14 @@ describe('sync client', () => {
     await m.withKeepalive(() => options.global.fetch('https://example.supabase.co/x', { method: 'POST', body: '{}' }))
     expect(spy.mock.calls[1][1]?.keepalive).toBe(true)
     await m.withKeepalive(() =>
-      options.global.fetch('https://example.supabase.co/x', { method: 'POST', body: 'x'.repeat(70_000) }),
+      options.global.fetch('https://example.supabase.co/x', { method: 'POST', body: 'x'.repeat(50_000) }),
     )
     expect(spy.mock.calls[2][1]?.keepalive).toBeUndefined()
+    // Measured in bytes: 30,000 Cyrillic letters are 60,000 bytes.
+    await m.withKeepalive(() =>
+      options.global.fetch('https://example.supabase.co/x', { method: 'POST', body: 'я'.repeat(30_000) }),
+    )
+    expect(spy.mock.calls[3][1]?.keepalive).toBeUndefined()
     spy.mockRestore()
   })
 })
@@ -106,6 +111,13 @@ describe('sendCode', () => {
     expect(await m.sendCode('e@f.co')).toEqual({ ok: false, reason: 'offline' })
     fake.signInWithOtp.mockResolvedValueOnce({ data: {}, error: apiError(500, 'unexpected_failure') })
     expect(await m.sendCode('g@h.co')).toEqual({ ok: false, reason: 'error' })
+    fake.signInWithOtp.mockResolvedValueOnce({ data: {}, error: apiError(429, 'over_request_rate_limit') })
+    expect(await m.sendCode('i@j.co')).toEqual({ ok: false, reason: 'too_many_tries' })
+    fake.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: Object.assign(new Error('Service unavailable'), { name: 'AuthRetryableFetchError', status: 503 }),
+    })
+    expect(await m.sendCode('k@l.co')).toEqual({ ok: false, reason: 'error' })
   })
 
   it('waits 60 s before sending another code to the same address', async () => {
@@ -157,7 +169,14 @@ describe('verifyCode', () => {
     fake.verifyOtp.mockResolvedValueOnce({ data: {}, error: apiError(403, 'otp_expired', 'Token has expired or is invalid') })
     expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'bad_code' })
     fake.verifyOtp.mockResolvedValueOnce({ data: {}, error: apiError(429, 'over_request_rate_limit') })
+    expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'too_many_tries' })
+    fake.verifyOtp.mockResolvedValueOnce({ data: {}, error: apiError(429, 'over_email_send_rate_limit') })
     expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'rate_limited' })
+    fake.verifyOtp.mockResolvedValueOnce({
+      data: {},
+      error: Object.assign(new Error('Bad gateway'), { name: 'AuthRetryableFetchError', status: 502 }),
+    })
+    expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'error' })
     fake.verifyOtp.mockRejectedValueOnce(new TypeError('Failed to fetch'))
     expect(await m.verifyCode('a@b.co', '123456')).toEqual({ ok: false, reason: 'offline' })
     fake.verifyOtp.mockResolvedValueOnce({ data: {}, error: apiError(500) })

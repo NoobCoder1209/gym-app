@@ -1,6 +1,6 @@
 import { getSession, subscribeSession, type SessionStatus } from './auth'
 import { withKeepalive } from './client'
-import { syncNow, type SyncResult } from './engine'
+import { appSync, type SyncResult } from './engine'
 import { onLocalChange } from './signal'
 
 const DEBOUNCE_MS = 2_000
@@ -15,12 +15,17 @@ type Deps = {
   subscribeStatus: (listener: () => void) => () => void
 }
 
-const appDeps: Deps = {
-  sync: () => syncNow(),
-  // keepalive lets the request finish after iOS freezes the hidden app.
-  pushNow: () => withKeepalive(() => syncNow({ pushOnly: true })),
-  status: () => getSession().status,
-  subscribeStatus: subscribeSession,
+type Engine = { syncNow: (opts?: { pushOnly?: boolean }) => Promise<SyncResult> }
+
+/** The scheduler's wiring to an engine: exported so it can be tested against a fake server. */
+export function appSyncDeps(engine: Engine = appSync, keepalive: typeof withKeepalive = withKeepalive): Deps {
+  return {
+    sync: () => engine.syncNow(),
+    // keepalive lets the request finish after iOS freezes the hidden app.
+    pushNow: () => keepalive(() => engine.syncNow({ pushOnly: true })),
+    status: () => getSession().status,
+    subscribeStatus: subscribeSession,
+  }
 }
 
 let request: () => void = () => {}
@@ -36,7 +41,7 @@ export function requestSync(): void {
  * app is hidden or the page goes away it pushes at once. Nothing runs unless signed in.
  * Returns a function that stops it.
  */
-export function startSync(deps: Deps = appDeps): () => void {
+export function startSync(deps: Deps = appSyncDeps()): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastResume = Date.now()
   const active = () => deps.status() === 'signed_in'

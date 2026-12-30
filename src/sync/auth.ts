@@ -6,9 +6,11 @@ export type Session = { email: string | null; status: SessionStatus }
 
 export type SendResult =
   | { ok: true }
-  | { ok: false; reason: 'invalid_email' | 'rate_limited' | 'offline' | 'error' }
+  | { ok: false; reason: 'invalid_email' | 'rate_limited' | 'too_many_tries' | 'offline' | 'error' }
   | { ok: false; reason: 'too_soon'; retryIn: number }
-export type VerifyResult = { ok: true } | { ok: false; reason: 'bad_code' | 'rate_limited' | 'offline' | 'error' }
+export type VerifyResult =
+  | { ok: true }
+  | { ok: false; reason: 'bad_code' | 'rate_limited' | 'too_many_tries' | 'offline' | 'error' }
 
 /** The email of the account this device was signed in to. Set on sign-in, cleared on sign-out. */
 const ACCOUNT_KEY = 'gym:sync-account'
@@ -40,13 +42,19 @@ function write(key: string, value: unknown): void {
 
 type ErrorLike = { status?: number; code?: string; name?: string }
 
+/** No network. A retryable error with a 5xx status is the server failing, not the network. */
 function isOffline(e: unknown): boolean {
   const err = (e ?? {}) as ErrorLike
-  return e instanceof TypeError || err.name === 'AuthRetryableFetchError' || err.status === 0
+  if (e instanceof TypeError) return true
+  if (err.name === 'AuthRetryableFetchError') return !(typeof err.status === 'number' && err.status >= 500)
+  return err.status === 0
 }
 
-function isRateLimited(e: ErrorLike): boolean {
-  return e.status === 429 || e.code === 'over_email_send_rate_limit' || e.code === 'over_request_rate_limit'
+/** Too many emails (the hourly sender limit) vs too many requests (tries) in a short time. */
+function rateLimit(e: ErrorLike): 'rate_limited' | 'too_many_tries' | null {
+  if (e.code === 'over_request_rate_limit') return 'too_many_tries'
+  if (e.code === 'over_email_send_rate_limit' || e.status === 429) return 'rate_limited'
+  return null
 }
 
 // Session store ----------------------------------------------------------------------------
@@ -141,7 +149,7 @@ export async function sendCode(rawEmail: string): Promise<SendResult> {
     const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } })
     if (error) {
       if (isOffline(error)) return { ok: false, reason: 'offline' }
-      return { ok: false, reason: isRateLimited(error) ? 'rate_limited' : 'error' }
+      return { ok: false, reason: rateLimit(error) ?? 'error' }
     }
   } catch (e) {
     return { ok: false, reason: isOffline(e) ? 'offline' : 'error' }
@@ -160,7 +168,8 @@ export async function verifyCode(rawEmail: string, rawCode: string): Promise<Ver
     const { data, error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' })
     if (error) {
       if (isOffline(error)) return { ok: false, reason: 'offline' }
-      if (isRateLimited(error)) return { ok: false, reason: 'rate_limited' }
+      const limited = rateLimit(error)
+      if (limited) return { ok: false, reason: limited }
       // Supabase answers 403 otp_expired for both a wrong and an expired code.
       if (error.status === 403 || error.code === 'otp_expired') return { ok: false, reason: 'bad_code' }
       return { ok: false, reason: 'error' }

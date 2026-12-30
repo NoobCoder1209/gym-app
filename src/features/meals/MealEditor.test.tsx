@@ -181,11 +181,11 @@ describe('MealEditor with totals typed in', () => {
       mealId: meal.id,
       nameOriginal: 'Пица',
     })
-    await mealsRepo.put({ ...meal, items: [{ foodId: food.id, grams: 100 }] })
+    const full = await mealsRepo.put({ ...meal, items: [{ foodId: food.id, grams: 100 }] })
     const onSaved = vi.fn()
     render(
       <MemoryRouter>
-        <MealEditor meal={{ ...meal, items: [{ foodId: food.id, grams: 100 }] }} enteredFood={food} onSaved={onSaved} />
+        <MealEditor meal={full} enteredFood={food} onSaved={onSaved} />
       </MemoryRouter>,
     )
     await screen.findByDisplayValue('900')

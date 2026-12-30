@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { parseAmount, parseNutrient } from '../../core/amount'
 import { formatInt } from '../../core/format'
 import { mealTotals } from '../../core/meal'
@@ -36,12 +36,16 @@ function Form({
   meals,
   foods,
   blocked,
+  onStale,
 }: {
   dayType: DayType
   meals: Meal[]
   foods: Map<string, Food>
   blocked: boolean
+  onStale: () => void
 }) {
+  /** updatedAt of the version on screen: the one opened, then the one last saved. */
+  const base = useRef(dayType.updatedAt)
   const [targets, setTargets] = useState<Record<keyof Nutrients, string>>(() => ({
     kcal: String(dayType.targets.kcal),
     protein: String(dayType.targets.protein),
@@ -118,7 +122,19 @@ function Form({
     setStatus('saving')
     const { kcalManual: _old, ...rest } = dayType
     void _old
-    await dayTypesRepo.put({ ...rest, targets: parsed, mealIds, ...(kcalManual ? { kcalManual: true as const } : {}) })
+    const saved = await db.transaction('rw', db.dayTypes, async () => {
+      // Never save over a newer copy than the one this editor opened (or last saved).
+      const stored = await db.dayTypes.get(dayType.id)
+      if (stored && stored.updatedAt !== base.current) return false
+      await dayTypesRepo.put({ ...rest, targets: parsed, mealIds, ...(kcalManual ? { kcalManual: true as const } : {}) })
+      base.current = (await db.dayTypes.get(dayType.id))?.updatedAt ?? base.current
+      return true
+    })
+    if (!saved) {
+      setStatus('idle')
+      onStale()
+      return
+    }
     setStatus('saved')
   }
 
@@ -266,6 +282,9 @@ function Form({
 /** Targets and default meals for one day type. */
 export function DayTypeEditor({ id }: { id: DayTypeId }) {
   const [changed, reset] = useRemoteChange([`dayType:${id}`])
+  // Also caught on save: a change made before this editor subscribed (or in another tab).
+  const [staleOnSave, setStaleOnSave] = useState(false)
+  const stale = changed || staleOnSave
   const [version, setVersion] = useState(0)
   const { data } = useLoad(async () => {
     // All food records, so a typed-totals meal (its food is hidden from the library) still adds up.
@@ -275,10 +294,11 @@ export function DayTypeEditor({ id }: { id: DayTypeId }) {
   if (!data || data.dayType.id !== id) return null
   return (
     <>
-      {changed && (
+      {stale && (
         <StaleBanner
           onReload={() => {
             setVersion((v) => v + 1)
+            setStaleOnSave(false)
             reset()
           }}
         />
@@ -288,7 +308,8 @@ export function DayTypeEditor({ id }: { id: DayTypeId }) {
         dayType={data.dayType}
         meals={data.meals}
         foods={data.foods}
-        blocked={changed}
+        blocked={stale}
+        onStale={() => setStaleOnSave(true)}
       />
     </>
   )
