@@ -11,8 +11,12 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tags and history, for the version number
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -20,8 +24,18 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
+      - name: Only deploy the current main
+        run: |
+          git fetch -q origin main
+          [ "$(git rev-parse origin/main)" = "$GITHUB_SHA" ] || { echo "Not the head of main, refusing to deploy an older commit"; exit 1; }
+      - id: version
+        run: |
+          v=$(node scripts/next-version.mjs)
+          [[ "$v" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version '$v'"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
       - run: npm run build
         env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
           # Public by design (the Project URL and the anon/publishable key); row-level security
           # protects the data. Repo Variables, not Secrets. Empty means a build with sync off.
           VITE_SUPABASE_URL: ${{ vars.SUPABASE_URL }}
@@ -44,3 +58,25 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+  tag:
+    # Record the released version as a git tag once it is live. Tags only, never a push to main.
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Tag ${{ needs.build.outputs.version }}
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version '$VERSION'"; exit 1; }
+          if git rev-parse -q --verify "refs/tags/$VERSION" >/dev/null; then
+            [ "$(git rev-list -n1 "$VERSION")" = "$GITHUB_SHA" ] || { echo "$VERSION already points at another commit"; exit 1; }
+            echo "$VERSION already tagged"
+            exit 0
+          fi
+          git tag "$VERSION" "$GITHUB_SHA"
+          git push origin "$VERSION"
