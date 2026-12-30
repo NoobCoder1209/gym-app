@@ -71,10 +71,13 @@ function Fields({
       ;[next[i], next[i + by]] = [next[i + by], next[i]]
       return next
     })
-    // At the top (or bottom) the pressed button turns disabled and would drop focus: keep it on
-    // the same row's other move button.
+    // Focus follows the moved row: browsers drop it when React moves the row's nodes. Normally it
+    // goes back to the same button; at the top (or bottom) that button turns disabled, so it goes
+    // to the row's other move button.
     const atEdge = by === -1 ? to === 0 : to === rows.length - 1
-    if (atEdge) focusNext.current = `${id}:${by === -1 ? 'down' : 'up'}`
+    const same = by === -1 ? 'up' : 'down'
+    const other = by === -1 ? 'down' : 'up'
+    focusNext.current = `${id}:${atEdge ? other : same}`
   }
   const focusNext = useRef<string | null>(null)
   useEffect(() => {

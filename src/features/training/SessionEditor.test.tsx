@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -142,5 +142,31 @@ describe('SessionEditor focus', () => {
     // Pulldown is now first, so its "up" button is disabled: focus moves to its "down" button.
     expect(screen.getByRole('button', { name: 'Move Pulldown up' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Move Pulldown down' })).toHaveFocus()
+  })
+})
+
+describe('SessionEditor focus in the middle of the list', () => {
+  it('puts focus back on the moved row after React reorders it', async () => {
+    const back = await sessionsRepo.put({
+      name: 'Back',
+      exercises: [
+        { id: 'x1', name: 'Row', sets: 4, reps: 8 },
+        { id: 'x2', name: 'Pulldown', sets: 3, reps: 10 },
+        { id: 'x3', name: 'Deadlift', sets: 3, reps: 5 },
+      ],
+    })
+    render(<SessionEditor session={back} onSaved={() => {}} />)
+    // Real browsers drop focus when React moves a row's DOM nodes; jsdom keeps it. So check that
+    // the editor explicitly focuses the same button on the moved row.
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus')
+    fireEvent.click(screen.getByRole('button', { name: 'Move Row down' }))
+    expect(screen.getByLabelText('Exercise 2 name')).toHaveValue('Row')
+    expect(focus.mock.contexts).toContain(screen.getByRole('button', { name: 'Move Row down' }))
+
+    focus.mockClear()
+    fireEvent.click(screen.getByRole('button', { name: 'Move Deadlift up' }))
+    expect(screen.getByLabelText('Exercise 2 name')).toHaveValue('Deadlift')
+    expect(focus.mock.contexts).toContain(screen.getByRole('button', { name: 'Move Deadlift up' }))
+    focus.mockRestore()
   })
 })
