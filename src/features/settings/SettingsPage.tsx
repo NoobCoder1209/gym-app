@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { localDate } from '../../core/date'
 import { formatInt } from '../../core/format'
-import { checkForUpdate, requestImmediateApply, type UpdateCheck } from '../../app/updates'
+import { cancelImmediateApply, checkForUpdate, requestImmediateApply, type UpdateCheck } from '../../app/updates'
 import { APP_VERSION, BUILD_TIME, describeBuild } from '../../app/version'
 import { BackupError, exportAll, readBackup, restoreBackup, type Backup } from '../../db/backup'
 import { ChevronRight } from '../shared/icons'
@@ -56,7 +56,9 @@ export function SettingsPage() {
     setUpdate('checking')
     // The owner asked, so a found update restarts the app at once instead of waiting.
     requestImmediateApply()
-    setUpdate(await checkForUpdate())
+    const result = await checkForUpdate()
+    if (result !== 'updating') cancelImmediateApply()
+    setUpdate(result)
   }
 
   async function onExport() {

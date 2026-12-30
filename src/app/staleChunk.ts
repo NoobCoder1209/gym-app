@@ -17,11 +17,18 @@ export function isChunkLoadError(e: unknown): boolean {
   return PATTERNS.some((p) => p.test(message))
 }
 
-/** Reloads unless it already did so in this session. Returns whether it reloaded. */
-export function reloadOnce(reload: () => void = () => window.location.reload()): boolean {
+/** A second failure within this window means the chunk is really broken: don't loop. */
+const LOOP_WINDOW_MS = 30_000
+
+/**
+ * Reloads unless it already did so in the last 30 seconds. Home-screen apps keep one session
+ * for days, so an older recovery must not block the next one. Returns whether it reloaded.
+ */
+export function reloadOnce(reload: () => void = () => window.location.reload(), now: number = Date.now()): boolean {
   try {
-    if (sessionStorage.getItem(KEY)) return false
-    sessionStorage.setItem(KEY, String(Date.now()))
+    const last = Number(sessionStorage.getItem(KEY))
+    if (last && now - last < LOOP_WINDOW_MS) return false
+    sessionStorage.setItem(KEY, String(now))
   } catch {
     return false // storage unavailable: never risk a loop
   }

@@ -45,6 +45,11 @@ export function requestImmediateApply(now: number = Date.now()): void {
   applyNowUntil = now + APPLY_NOW_MS
 }
 
+/** The check found nothing to install: close the window so a later update waits for a safe moment. */
+export function cancelImmediateApply(): void {
+  applyNowUntil = 0
+}
+
 /** True once, if the owner asked for the update in the last two minutes. */
 export function takeImmediateApply(now: number = Date.now()): boolean {
   const yes = applyNowUntil > 0 && now <= applyNowUntil

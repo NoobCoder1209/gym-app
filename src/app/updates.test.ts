@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkForUpdate, setRegistration } from './updates'
+import { cancelImmediateApply, checkForUpdate, requestImmediateApply, setRegistration, takeImmediateApply } from './updates'
 
 afterEach(() => setRegistration(undefined))
 
@@ -33,5 +33,13 @@ describe('checkForUpdate with a waiting worker', () => {
     const reg = { update: vi.fn(async () => {}), installing: null, waiting: {} } as unknown as ServiceWorkerRegistration
     setRegistration(reg)
     expect(await checkForUpdate()).toBe('updating')
+  })
+})
+
+describe('immediate apply window', () => {
+  it('can be cancelled when the check found nothing', () => {
+    requestImmediateApply(1_000)
+    cancelImmediateApply()
+    expect(takeImmediateApply(2_000)).toBe(false)
   })
 })

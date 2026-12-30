@@ -21,6 +21,14 @@ describe('stale chunk recovery', () => {
     expect(reload).toHaveBeenCalledTimes(1)
   })
 
+  it('reloads again once the loop window has passed', () => {
+    const reload = vi.fn()
+    expect(reloadOnce(reload, 1_000)).toBe(true)
+    expect(reloadOnce(reload, 20_000)).toBe(false)
+    expect(reloadOnce(reload, 40_000)).toBe(true)
+    expect(reload).toHaveBeenCalledTimes(2)
+  })
+
   it('reloads on vite:preloadError, once', () => {
     const reload = vi.fn()
     const stop = installStaleChunkReload(reload)

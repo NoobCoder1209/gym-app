@@ -6,12 +6,13 @@ import { exportAll } from '../../db/backup'
 import { foodsRepo } from '../../db/foods'
 import { resetDb } from '../../test/db'
 import { nutrients, seedFood } from '../../test/seed'
-import { checkForUpdate, requestImmediateApply } from '../../app/updates'
+import { cancelImmediateApply, checkForUpdate, requestImmediateApply } from '../../app/updates'
 import { SettingsPage } from './SettingsPage'
 
 vi.mock('../../app/updates', () => ({
   checkForUpdate: vi.fn(async () => 'current'),
   requestImmediateApply: vi.fn(),
+  cancelImmediateApply: vi.fn(),
 }))
 
 beforeEach(resetDb)
@@ -116,6 +117,7 @@ describe('SettingsPage', () => {
     await user.click(screen.getByRole('button', { name: /Check for updates/ }))
     expect(await screen.findByText(text)).toBeInTheDocument()
     expect(requestImmediateApply).toHaveBeenCalled()
+    if (result !== 'updating') expect(cancelImmediateApply).toHaveBeenCalled()
   })
 })
 
