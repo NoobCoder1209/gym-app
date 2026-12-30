@@ -12,6 +12,7 @@ const AUTH_ERRORS: Record<AuthFailure, string> = {
   email_not_confirmed: 'Confirm your email first: tap the link in the email from Supabase, then sign in here.',
   user_exists: 'That email already has an account. Sign in instead.',
   signup_disabled: 'New accounts are turned off for this app.',
+  email_not_authorized: 'Use the email of your Supabase account.',
   too_many_tries: 'Too many tries. Wait a few minutes.',
   rate_limited: 'Too many emails sent. Try again in an hour.',
   offline: "No connection. Try again when you're online.",
@@ -65,7 +66,9 @@ function SignIn({ prefill, expired }: { prefill: string; expired: boolean }) {
     if (creating) {
       const r = await createAccount(email, password)
       setBusy(false)
-      if (!r.ok) return setError(AUTH_ERRORS[r.reason])
+      if (!r.ok) {
+        return setError(r.reason === 'error' ? "Couldn't create the account. Try again in a moment." : AUTH_ERRORS[r.reason])
+      }
       if (!r.signedIn) {
         // The link in the email only confirms the account; signing in happens here.
         setMode('sign_in')
@@ -100,6 +103,8 @@ function SignIn({ prefill, expired }: { prefill: string; expired: boolean }) {
           inputMode="email"
           autoComplete="username"
           autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
         />
@@ -128,6 +133,7 @@ function SignIn({ prefill, expired }: { prefill: string; expired: boolean }) {
         </Button>
         <Button
           variant="ghost"
+          disabled={busy}
           onClick={() => {
             setMode(creating ? 'sign_in' : 'create')
             setError(null)
@@ -136,7 +142,7 @@ function SignIn({ prefill, expired }: { prefill: string; expired: boolean }) {
         >
           {creating ? 'I have an account' : 'Create account'}
         </Button>
-        {!creating && <p className="text-[12px] text-muted">Forgot it? Reset it from the Supabase dashboard.</p>}
+        {!creating && <p className="text-[12px] text-muted">Forgot it? It can be reset in the Supabase dashboard (see the app's README).</p>}
       </form>
       {notice && (
         <p role="status" className="mt-3 text-[13px] text-text">

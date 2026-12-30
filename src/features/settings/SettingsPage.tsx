@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { clearAuthLanding, peekAuthLanding, type AuthLanding } from '../../app/authLanding'
 import { localDate } from '../../core/date'
 import { formatInt } from '../../core/format'
 import { cancelImmediateApply, checkForUpdate, requestImmediateApply, type UpdateCheck } from '../../app/updates'
@@ -47,8 +48,17 @@ const UPDATE_TEXT: Record<UpdateCheck, string> = {
 
 const rowClass = 'flex min-h-14 w-full items-center justify-between gap-3 border-b border-divider py-2.5 text-left'
 
+const LANDING_TEXT: Record<AuthLanding, string> = {
+  confirmed: 'Email confirmed. Open the app from your home screen and sign in.',
+  link_error:
+    'That confirmation link has expired or was already used. Try signing in; if it says to confirm, create the account again.',
+}
+
 export function SettingsPage() {
   const session = useSession()
+  // Left by the confirmation link (see app/authLanding). Shown once.
+  const [landing] = useState(peekAuthLanding)
+  useEffect(() => clearAuthLanding(), [])
   const input = useRef<HTMLInputElement>(null)
   const [status, setStatus] = useState<Status>(null)
   const [pending, setPending] = useState<Backup | null>(null)
@@ -108,6 +118,11 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" />
       <div className="px-5 pb-6">
+        {landing && (
+          <p role="status" className="mt-4 rounded-xl bg-raised px-3.5 py-3 text-[14px]">
+            {LANDING_TEXT[landing]}
+          </p>
+        )}
         <AccountSection />
         <Group title="Your data">
           <button type="button" onClick={() => void onExport()} className={rowClass}>

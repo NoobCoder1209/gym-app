@@ -48,7 +48,9 @@ describe('AccountSection', () => {
     expect(email).toHaveAttribute('inputMode', 'email')
     expect(password).toHaveAttribute('autocomplete', 'current-password')
     expect(password).toHaveAttribute('type', 'password')
-    expect(screen.getByText('Forgot it? Reset it from the Supabase dashboard.')).toBeInTheDocument()
+    expect(screen.getByText("Forgot it? It can be reset in the Supabase dashboard (see the app's README).")).toBeInTheDocument()
+    expect(email).toHaveAttribute('autocorrect', 'off')
+    expect(email).toHaveAttribute('spellcheck', 'false')
 
     auth.signIn.mockResolvedValueOnce({ ok: true })
     await fill(user)
@@ -73,6 +75,7 @@ describe('AccountSection', () => {
     ['offline', "No connection. Try again when you're online."],
     ['invalid_email', 'Enter a valid email address.'],
     ['weak_password', 'Use at least 8 characters.'],
+    ['email_not_authorized', 'Use the email of your Supabase account.'],
     ['error', "Couldn't sign in. Try again in a moment."],
   ])('shows the %s error when signing in', async (reason, text) => {
     const user = userEvent.setup()
@@ -98,6 +101,19 @@ describe('AccountSection', () => {
     // Back to signing in, with the email kept.
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
     expect(screen.getByLabelText('Email')).toHaveValue('a@b.co')
+    expect(screen.getByLabelText('Password')).toHaveValue('')
+  })
+
+  it('locks the mode switch while a request runs', async () => {
+    const user = userEvent.setup()
+    render(<AccountSection />)
+    let finish!: (v: unknown) => void
+    auth.signIn.mockReturnValueOnce(new Promise((r) => (finish = r)))
+    await fill(user)
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(screen.getByRole('button', { name: 'Create account' })).toBeDisabled()
+    finish({ ok: true })
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: 'Create account' })).toBeEnabled())
   })
 
   it.each([
@@ -105,6 +121,8 @@ describe('AccountSection', () => {
     ['signup_disabled', 'New accounts are turned off for this app.'],
     ['weak_password', 'Use at least 8 characters.'],
     ['rate_limited', 'Too many emails sent. Try again in an hour.'],
+    ['email_not_authorized', 'Use the email of your Supabase account.'],
+    ['error', "Couldn't create the account. Try again in a moment."],
   ])('shows the %s error when creating an account', async (reason, text) => {
     const user = userEvent.setup()
     render(<AccountSection />)

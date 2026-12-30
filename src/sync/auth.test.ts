@@ -88,11 +88,14 @@ const retryable = (status: number) =>
   Object.assign(new Error('fetch failed'), { name: 'AuthRetryableFetchError', status })
 
 describe('signIn', () => {
-  it('checks the email and password length before calling Supabase', async () => {
+  it('checks the email before calling Supabase, but not the password length', async () => {
     const m = await load()
     expect(await m.signIn('bad', PASSWORD)).toEqual({ ok: false, reason: 'invalid_email' })
-    expect(await m.signIn('a@b.co', 'short')).toEqual({ ok: false, reason: 'weak_password' })
+    expect(await m.signIn('a@b.co', '')).toEqual({ ok: false, reason: 'invalid_credentials' })
     expect(fake.signInWithPassword).not.toHaveBeenCalled()
+    // An older, shorter password still works.
+    fake.signInWithPassword.mockResolvedValueOnce({ data: { session: { user: { email: 'a@b.co' } } }, error: null })
+    expect(await m.signIn('a@b.co', 'short')).toEqual({ ok: true })
   })
 
   it('signs in with a trimmed email', async () => {
@@ -106,6 +109,7 @@ describe('signIn', () => {
   it.each([
     [apiError(400, 'invalid_credentials'), 'invalid_credentials'],
     [apiError(400, 'email_not_confirmed'), 'email_not_confirmed'],
+    [apiError(400, 'email_address_invalid'), 'invalid_email'],
     [apiError(429, 'over_request_rate_limit'), 'too_many_tries'],
     [apiError(429, 'over_email_send_rate_limit'), 'rate_limited'],
     [retryable(0), 'offline'],
@@ -144,6 +148,18 @@ describe('createAccount', () => {
     expect(m.getSession().status).toBe('signed_out')
   })
 
+  it('reports an existing confirmed account (Supabase hides it behind a user with no identities)', async () => {
+    const m = await load()
+    fake.signUp.mockResolvedValueOnce({ data: { user: { email: 'a@b.co', identities: [] }, session: null }, error: null })
+    expect(await m.createAccount('a@b.co', PASSWORD)).toEqual({ ok: false, reason: 'user_exists' })
+  })
+
+  it('forgets the old code-based sign-in step on start', async () => {
+    localStorage.setItem('gym:sync-pending-code', '{"email":"a@b.co","sentAt":1}')
+    await load()
+    expect(localStorage.getItem('gym:sync-pending-code')).toBeNull()
+  })
+
   it('is signed in at once when confirmations are off', async () => {
     const m = await load()
     fake.signUp.mockResolvedValueOnce({ data: { user: { email: 'a@b.co' }, session: { user: { email: 'a@b.co' } } }, error: null })
@@ -156,6 +172,8 @@ describe('createAccount', () => {
     [apiError(422, 'user_already_exists'), 'user_exists'],
     [apiError(422, 'email_exists'), 'user_exists'],
     [apiError(403, 'signup_disabled'), 'signup_disabled'],
+    [apiError(400, 'email_address_not_authorized'), 'email_not_authorized'],
+    [apiError(400, 'email_address_invalid'), 'invalid_email'],
     [apiError(429, 'over_email_send_rate_limit'), 'rate_limited'],
     [apiError(429, 'over_request_rate_limit'), 'too_many_tries'],
     [retryable(0), 'offline'],

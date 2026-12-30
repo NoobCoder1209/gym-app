@@ -11,6 +11,7 @@ export type AuthFailure =
   | 'email_not_confirmed'
   | 'user_exists'
   | 'signup_disabled'
+  | 'email_not_authorized'
   | 'too_many_tries'
   | 'rate_limited'
   | 'offline'
@@ -71,6 +72,11 @@ function failure(e: unknown): AuthFailure {
       return 'user_exists'
     case 'signup_disabled':
       return 'signup_disabled'
+    case 'email_address_not_authorized':
+      // The built-in sender only mails members of the Supabase organisation.
+      return 'email_not_authorized'
+    case 'email_address_invalid':
+      return 'invalid_email'
     case 'over_request_rate_limit':
       return 'too_many_tries'
     case 'over_email_send_rate_limit':
@@ -80,10 +86,11 @@ function failure(e: unknown): AuthFailure {
   return 'error'
 }
 
-/** Client-side checks before any request. */
-function checkInput(email: string, password: string): AuthFailure | null {
+/** Client-side checks before any request. Only a new password must meet the length rule. */
+function checkInput(email: string, password: string, newPassword: boolean): AuthFailure | null {
   if (!EMAIL.test(email)) return 'invalid_email'
-  if (password.length < MIN_PASSWORD) return 'weak_password'
+  if (newPassword && password.length < MIN_PASSWORD) return 'weak_password'
+  if (!password) return 'invalid_credentials'
   return null
 }
 
@@ -118,6 +125,13 @@ function signedOutBySystem(): void {
   // A device that was signed in and lost its session (refresh failed, token revoked) must ask
   // the owner to sign in again; a device that never signed in is simply signed out.
   set(account && !signingOut ? { email: account, status: 'expired' } : { email: null, status: 'signed_out' })
+}
+
+// The code-based sign-in of an earlier build kept its step here; it is gone now.
+try {
+  localStorage.removeItem('gym:sync-pending-code')
+} catch {
+  // ignore
 }
 
 if (supabase) {
@@ -156,7 +170,7 @@ export function useSession(): Session {
 /** Signs in with email and password (once per device; the session then refreshes by itself). */
 export async function signIn(rawEmail: string, password: string): Promise<SignInResult> {
   const email = rawEmail.trim()
-  const bad = checkInput(email, password)
+  const bad = checkInput(email, password, false)
   if (bad) return { ok: false, reason: bad }
   if (!supabase) return { ok: false, reason: 'error' }
   try {
@@ -176,12 +190,15 @@ export async function signIn(rawEmail: string, password: string): Promise<SignIn
  */
 export async function createAccount(rawEmail: string, password: string): Promise<CreateAccountResult> {
   const email = rawEmail.trim()
-  const bad = checkInput(email, password)
+  const bad = checkInput(email, password, true)
   if (bad) return { ok: false, reason: bad }
   if (!supabase) return { ok: false, reason: 'error' }
   try {
     const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: SITE_URL } })
     if (error) return { ok: false, reason: failure(error) }
+    // For an email that already has a confirmed account, Supabase answers "success" with a user
+    // that has no identities (so the API doesn't reveal which emails exist).
+    if (data.user && data.user.identities?.length === 0) return { ok: false, reason: 'user_exists' }
     if (data.session) {
       signedIn(data.session.user?.email ?? email)
       return { ok: true, signedIn: true }

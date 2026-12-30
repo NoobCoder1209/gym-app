@@ -102,10 +102,17 @@ grant execute on function public.ping() to anon, authenticated;
 --    an event-trigger helper that the API exposes to everyone. Nobody needs to call it directly
 --    (event triggers don't need EXECUTE), so take it off the API.
 do $$
+declare
+  f regprocedure;
 begin
-  if exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace n on n.oid = p.pronamespace
-             where n.nspname = 'public' and p.proname = 'rls_auto_enable') then
-    revoke execute on function public.rls_auto_enable() from public, anon, authenticated;
-  end if;
+  -- Every overload, by its exact signature, so this keeps working if the helper changes.
+  for f in
+    select p.oid::regprocedure
+    from pg_catalog.pg_proc p
+    join pg_catalog.pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and p.proname = 'rls_auto_enable'
+  loop
+    execute format('revoke execute on function %s from public, anon, authenticated', f);
+  end loop;
 end;
 $$;

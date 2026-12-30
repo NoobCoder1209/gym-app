@@ -55,8 +55,19 @@ For local development, copy `.env.example` to `.env.local` and fill in the same 
    Providers → "Allow new users to sign up"**. Your account keeps working; nobody else can
    create one.
 
-Forgot the password? **Authentication → Users** → your user → **Send password recovery**, or set
-a new one there. The app has no reset screen.
+Forgot the password? The app has no reset screen, and a reset email would carry a link (which
+doesn't reach the home-screen app). Set a new one in the **SQL editor** instead, with your own
+email and new password in place of the placeholders:
+
+```sql
+update auth.users
+set encrypted_password = extensions.crypt('<new password>', extensions.gen_salt('bf'))
+where email = '<your email>';
+```
+
+On Supabase, `pgcrypto` (which provides `crypt` and `gen_salt`) lives in the `extensions` schema,
+hence the prefix. Then sign in again on each device with the new password. Don't save this query
+with the password in it.
 
 ## Check that the data is private
 

@@ -131,3 +131,20 @@ describe('SettingsPage account', () => {
     expect(screen.getByText(/Your data lives only on this phone for now/)).toBeInTheDocument()
   })
 })
+
+describe('SettingsPage after the confirmation link', () => {
+  it('shows the one-off notice', () => {
+    sessionStorage.setItem('gym:auth-landing', 'confirmed')
+    renderSettings()
+    expect(screen.getByText('Email confirmed. Open the app from your home screen and sign in.')).toBeInTheDocument()
+    expect(sessionStorage.getItem('gym:auth-landing')).toBeNull()
+  })
+
+  it('explains an expired link', () => {
+    sessionStorage.setItem('gym:auth-landing', 'link_error')
+    renderSettings()
+    expect(
+      screen.getByText("That confirmation link has expired or was already used. Try signing in; if it says to confirm, create the account again."),
+    ).toBeInTheDocument()
+  })
+})

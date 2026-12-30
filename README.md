@@ -36,6 +36,7 @@ same, just on one device, and Settings says "Sync isn't set up in this build."
 - One-time setup of the project, email templates and GitHub variables: [`supabase/README.md`](supabase/README.md)
 - Schema and access rules: [`supabase/migrations/0001_records.sql`](supabase/migrations/0001_records.sql)
 - Local development with sync: copy `.env.example` to `.env.local` and fill in the two values.
+- Forgot the password: it is reset with one SQL statement in the Supabase dashboard, see "Forgot the password?" in [`supabase/README.md`](supabase/README.md).
 - `.github/workflows/keepalive.yml` pings the project weekly so the free plan doesn't pause it.
 
 ## Docs
