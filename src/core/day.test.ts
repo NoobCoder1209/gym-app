@@ -7,11 +7,14 @@ import {
   replaceEntry,
   setEntryAmounts,
   setEntryGrams,
+  refreshSession,
+  setTodaySession,
   switchDayType,
   toggleEntry,
+  toggleExercise,
 } from './day'
 import { dayTotals } from './nutrition'
-import type { DayType, Food, Meal, Nutrients } from './types'
+import type { DayType, Food, Meal, Nutrients, TrainingSession } from './types'
 
 const n = (kcal: number): Nutrients => ({ kcal, protein: 0, carbs: 0, fat: 0, fibre: 0 })
 
@@ -241,5 +244,99 @@ describe('review fixes', () => {
     const e = log.entries[1]
     const same = new Map(e.items.map((i) => [i.itemId, i.grams] as [string, number]))
     expect(setEntryAmounts(log, e.id, same).entries[1].edited).toBeFalsy()
+  })
+})
+
+describe('the day and its training session', () => {
+  const back = (): TrainingSession => ({
+    id: 'back',
+    name: 'Back',
+    exercises: [
+      { id: 'e1', name: 'Row', sets: 4, reps: 8 },
+      { id: 'e2', name: 'Pulldown', sets: 3, reps: 10 },
+    ],
+    updatedAt: 1,
+  })
+
+  it('buildDayLog snapshots the session; editing the session later leaves the day alone', () => {
+    const session = back()
+    const log = buildDayLog('2026-12-29', training, meals, foods, session)
+    expect(log.session?.name).toBe('Back')
+    expect(log.session?.exercises.map((e) => [e.name, e.done])).toEqual([
+      ['Row', false],
+      ['Pulldown', false],
+    ])
+    session.name = 'Back and biceps'
+    session.exercises.push({ id: 'e3', name: 'Curl', sets: 3, reps: 12 })
+    expect(log.session?.name).toBe('Back')
+    expect(log.session?.exercises).toHaveLength(2)
+    expect(buildDayLog('2026-12-30', rest, meals, foods, null).session).toBeUndefined()
+  })
+
+  it('setTodaySession(null) makes the day a rest day with no session', () => {
+    const log = buildDayLog('2026-12-29', training, meals, foods, back())
+    const next = setTodaySession(log, null, rest, meals, foods, true)
+    expect(next.dayType).toBe('rest')
+    expect(next.session).toBeUndefined()
+    expect(next.entries.map((e) => e.name)).toEqual(['breakfast', 'rest-lunch'])
+  })
+
+  it('setTodaySession with a session makes it a training day with that session', () => {
+    const log = buildDayLog('2026-12-30', rest, meals, foods, null)
+    const next = setTodaySession(log, back(), training, meals, foods, false)
+    expect(next.dayType).toBe('training')
+    expect(next.session?.sessionId).toBe('back')
+    expect(next.entries).toEqual(log.entries)
+  })
+
+  it('switching to rest drops a session nobody started, and keeps one that was started', () => {
+    const log = buildDayLog('2026-12-29', training, meals, foods, back())
+    expect(switchDayType(log, rest, false, meals, foods).session).toBeUndefined()
+    const started = { ...log, session: { ...log.session!, exercises: log.session!.exercises.map((e, i) => ({ ...e, done: i === 0 })) } }
+    expect(switchDayType(started, rest, false, meals, foods).session?.exercises[0].done).toBe(true)
+  })
+})
+
+describe('the gym checklist', () => {
+  const session = (exercises: [string, string][], name = 'Back'): TrainingSession => ({
+    id: 'back',
+    name,
+    exercises: exercises.map(([id, n]) => ({ id, name: n, sets: 3, reps: 10 })),
+    updatedAt: 1,
+  })
+  const base = () =>
+    buildDayLog('2026-12-29', training, meals, foods, session([['a', 'Row'], ['b', 'Pulldown'], ['c', 'Deadlift']]))
+
+  it('toggleExercise ticks and unticks one exercise', () => {
+    const log = toggleExercise(base(), 'b')
+    expect(log.session?.exercises.map((e) => e.done)).toEqual([false, true, false])
+    expect(toggleExercise(log, 'b').session?.exercises[1].done).toBe(false)
+  })
+
+  it('refreshSession keeps done exercises, follows the new order, drops removed undone ones, appends new ones', () => {
+    let log = toggleExercise(base(), 'a') // Row done
+    log = toggleExercise(log, 'c') // Deadlift done
+    const edited = session(
+      [
+        ['b', 'Lat pulldown'],
+        ['a', 'Barbell row'],
+        ['d', 'Face pull'],
+      ],
+      'Back day',
+    )
+    // Deadlift (c) was removed from the session but is done: it stays, at the end. Nothing undone was removed here.
+    const next = refreshSession(log, edited)
+    expect(next.session?.name).toBe('Back day')
+    expect(next.session?.exercises.map((e) => [e.id, e.name, e.done])).toEqual([
+      ['b', 'Lat pulldown', false],
+      ['a', 'Row', true],
+      ['d', 'Face pull', false],
+      ['c', 'Deadlift', true],
+    ])
+  })
+
+  it('refreshSession drops a removed exercise that was not done', () => {
+    const next = refreshSession(base(), session([['a', 'Row']]))
+    expect(next.session?.exercises.map((e) => e.id)).toEqual(['a'])
   })
 })

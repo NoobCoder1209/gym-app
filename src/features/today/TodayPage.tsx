@@ -4,7 +4,7 @@ import { parseAmount } from '../../core/amount'
 import { formatInt } from '../../core/format'
 import { entryTotals, nutrientsFor, sumNutrients } from '../../core/nutrition'
 import { mealTotals } from '../../core/meal'
-import type { DayType, DayTypeId, LogEntry, Meal, Nutrients } from '../../core/types'
+import type { DayLog, DayType, DayTypeId, LogEntry, Meal, Nutrients } from '../../core/types'
 import { db } from '../../db/db'
 import { mealsRepo } from '../../db/meals'
 import { DAY_TYPE_NAMES } from '../shared/dayTypeNames'
@@ -12,6 +12,8 @@ import { PlusIcon } from '../shared/icons'
 import { MacroFigures, MacroStripe, StackedBar } from '../shared/MacroBars'
 import { Button, ConfirmSheet, Sheet } from '../shared/ui'
 import { useLoad } from '../shared/useLoad'
+import { SessionPickerSheet } from '../training/SessionPicker'
+import { exerciseCount } from '../training/text'
 import { useToday, type TodayActions } from './useToday'
 
 const dateLine = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
@@ -176,6 +178,8 @@ type Open =
   | { kind: 'swap'; entry: LogEntry }
   | { kind: 'remove'; entry: LogEntry }
   | { kind: 'daytype' }
+  | { kind: 'session' }
+  | { kind: 'replace'; sessionId: string | null }
   | null
 
 function DayTypeSheet({ current, onSwitch, onClose }: { current: DayType; onSwitch: (id: DayTypeId, swap: boolean) => void; onClose: () => void }) {
@@ -200,26 +204,55 @@ function DayTypeSheet({ current, onSwitch, onClose }: { current: DayType; onSwit
   )
 }
 
-function TrainingCard({ dayType }: { dayType: DayType }) {
-  const training = dayType.id === 'training'
-  return (
-    <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-border bg-raised px-4 py-3.5">
-      <div className="min-w-0">
-        <b className="text-[17px]">{training ? 'Training day' : 'Rest day'}</b>
-        <span className="block text-[12px] text-muted">
-          {training ? 'Sessions arrive with the weekly schedule' : 'Recovery. Nothing to start today'}
-        </span>
-      </div>
-      {training && (
-        <button
-          type="button"
-          disabled
-          title="Training sessions come in a later update"
-          className="min-h-11 shrink-0 rounded-[11px] bg-accent px-4 text-[13px] font-bold text-white disabled:opacity-40"
-        >
-          Start
+function TrainingCard({
+  log,
+  dayType,
+  onChangeSession,
+}: {
+  log: DayLog
+  dayType: DayType
+  onChangeSession: () => void
+}) {
+  const session = log.session
+  const card = 'mt-3 flex items-center justify-between gap-3 rounded-2xl border border-border bg-raised px-4 py-3.5'
+  const secondary = 'min-h-11 shrink-0 rounded-[11px] bg-chip px-3.5 text-[13px] font-bold'
+  if (session) {
+    const done = session.exercises.filter((e) => e.done).length
+    const total = session.exercises.length
+    return (
+      <div className={card}>
+        <button type="button" onClick={onChangeSession} className="min-w-0 text-left" aria-label={`${session.name}, change today's session`}>
+          <b className="block truncate text-[17px]">{session.name}</b>
+          <span className="block text-[12px] text-muted">{done > 0 ? `${done} of ${total} done` : exerciseCount(total)}</span>
         </button>
-      )}
+        <Link to="/today/training" className="flex min-h-11 shrink-0 items-center rounded-[11px] bg-accent px-4 text-[13px] font-bold text-white">
+          {done > 0 ? 'Continue' : 'Start'}
+        </Link>
+      </div>
+    )
+  }
+  if (dayType.id === 'rest') {
+    return (
+      <div className={card}>
+        <div className="min-w-0">
+          <b className="text-[17px]">Rest day</b>
+          <span className="block text-[12px] text-muted">Recovery. Nothing to start today</span>
+        </div>
+        <button type="button" onClick={onChangeSession} className={secondary}>
+          Change today's session
+        </button>
+      </div>
+    )
+  }
+  return (
+    <div className={card}>
+      <div className="min-w-0">
+        <b className="text-[17px]">No session planned</b>
+        <span className="block text-[12px] text-muted">Set your week under Plan, or pick one for today</span>
+      </div>
+      <button type="button" onClick={onChangeSession} className={secondary}>
+        Pick a session
+      </button>
     </div>
   )
 }
@@ -254,12 +287,14 @@ function EntryMenu({
 }
 
 function TodayBody({
+  log,
   date,
   dayType,
   entries,
   totals,
   actions,
 }: {
+  log: DayLog
   date: string
   dayType: DayType
   entries: LogEntry[]
@@ -317,7 +352,7 @@ function TodayBody({
         Add food
       </Link>
 
-      <TrainingCard dayType={dayType} />
+      <TrainingCard log={log} dayType={dayType} onChangeSession={() => setOpen({ kind: 'session' })} />
 
       {open?.kind === 'menu' && (
         <EntryMenu
@@ -361,6 +396,38 @@ function TodayBody({
           }}
         />
       )}
+      {open?.kind === 'session' && (
+        <SessionPickerSheet
+          title="Today's session"
+          current={log.session?.sessionId ?? null}
+          onClose={close}
+          onPick={(id) => {
+            const now = log.session?.sessionId ?? null
+            if (id === now) return close()
+            // Moving between training and rest also swaps the meals nobody has ticked or changed.
+            if (log.session?.exercises.some((e) => e.done)) setOpen({ kind: 'replace', sessionId: id })
+            else {
+              void actions.setTodaySession(id)
+              close()
+            }
+          }}
+        />
+      )}
+      {open?.kind === 'replace' && log.session && (
+        <ConfirmSheet
+          title={`Replace ${log.session.name}?`}
+          body={(() => {
+            const n = log.session.exercises.filter((e) => e.done).length
+            return n === 1 ? '1 exercise is already done.' : `${n} exercises are already done.`
+          })()}
+          confirmLabel="Replace"
+          onClose={close}
+          onConfirm={() => {
+            void actions.setTodaySession(open.sessionId)
+            close()
+          }}
+        />
+      )}
       {open?.kind === 'daytype' && (
         <DayTypeSheet
           current={dayType}
@@ -382,7 +449,7 @@ export function TodayPage() {
     <div className="px-5 pt-5 pb-4">
       <h1 className="sr-only">Today</h1>
       {log && dayType && totals && (
-        <TodayBody date={log.date} dayType={dayType} entries={log.entries} totals={totals} actions={actions} />
+        <TodayBody log={log} date={log.date} dayType={dayType} entries={log.entries} totals={totals} actions={actions} />
       )}
     </div>
   )

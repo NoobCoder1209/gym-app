@@ -39,14 +39,15 @@ export const dayLogsRepo = {
   async putUntouched(log: DayLog, basedOn?: DayLog): Promise<boolean> {
     return db.transaction('rw', db.dayLogs, async () => {
       const stored = await db.dayLogs.get(log.date)
-      // Only over a day that is still empty and untouched: a sync (or the owner) may have written
-      // a real day between reading it and now, and that must win.
+      // Only over a day that is still untouched: a sync (or the owner) may have written a real day
+      // between reading it and now, and that must win.
       const untouched =
         stored !== undefined &&
         !stored.touched &&
         stored.deletedAt === undefined &&
-        stored.entries.length === 0 &&
-        (stored.updatedAt === 0 || (basedOn !== undefined && JSON.stringify(stored) === JSON.stringify(basedOn)))
+        // Based on a copy: it must still be exactly that copy, even at stamp 0 (two overlapping
+        // loads both start from the same untouched day; only the first may write).
+        (basedOn !== undefined ? JSON.stringify(stored) === JSON.stringify(basedOn) : stored.updatedAt === 0)
       if (!untouched) return false
       // Keep the stored stamp: 0 for a never-edited day, or the real stamp of a day it matched.
       await db.dayLogs.put({ ...log, updatedAt: stored.updatedAt })
@@ -59,7 +60,8 @@ export const dayLogsRepo = {
    * yet. A created day is untouched (`updatedAt: 0`) until the owner changes it.
    */
   async getOrCreate(date: string, create: () => Promise<DayLog>): Promise<DayLog> {
-    return db.transaction('rw', [db.dayLogs, db.dayTypes, db.meals, db.foods], async () => {
+    // The scope covers what `create` reads to build a day: day types, meals, foods, the schedule and sessions.
+    return db.transaction('rw', [db.dayLogs, db.dayTypes, db.meals, db.foods, db.schedule, db.sessions], async () => {
       const existing = await db.dayLogs.get(date)
       if (existing && existing.deletedAt === undefined) return existing
       // Over a deleted day (a restore removed it), the new day must be newer than the deletion.

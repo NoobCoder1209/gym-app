@@ -59,9 +59,53 @@ export function checkDayLog(l: unknown) {
       check(isObj(i) && isText(i.itemId) && isText(i.foodId) && typeof i.foodName === 'string' && isPositive(i.grams) && isNutrients(i.per100), 'day entry item')
     }
   }
+  const session = (l as Record<string, unknown>).session
+  if (session !== undefined) {
+    check(isObj(session) && isText(session.sessionId) && typeof session.name === 'string', 'day session')
+    const exercises = list((session as Record<string, unknown>).exercises, 'day session exercises')
+    for (const x of exercises) {
+      checkExercise(x)
+      check(typeof (x as Record<string, unknown>).done === 'boolean', 'day session exercise')
+    }
+    checkUniqueIds(exercises, 'day session exercises')
+  }
 }
 
-const CHECKS = { food: checkFood, meal: checkMeal, dayType: checkDayType, dayLog: checkDayLog } as const
+const isCount = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v > 0
+
+/** Structural only: the editor's 1–20 sets and 1–100 reps are limits of the UI, not of the data. */
+function checkExercise(x: unknown) {
+  check(isObj(x) && isText(x.id) && typeof x.name === 'string' && isCount(x.sets) && isCount(x.reps), 'exercise')
+}
+
+export function checkSession(s: unknown) {
+  check(isObj(s) && isText(s.id) && typeof s.name === 'string', 'training session')
+  check(optionalNumber((s as Record<string, unknown>).deletedAt), 'training session')
+  const exercises = list((s as Record<string, unknown>).exercises, 'session exercises')
+  exercises.forEach(checkExercise)
+  checkUniqueIds(exercises, 'session exercises')
+}
+
+/** Exercises are matched by id (ticks, "Update from session"), so an id may appear only once. */
+function checkUniqueIds(items: unknown[], what: string) {
+  const ids = items.map((x) => (x as { id: string }).id)
+  check(new Set(ids).size === ids.length, what)
+}
+
+export function checkSchedule(w: unknown) {
+  check(isObj(w) && w.id === 'week', 'weekly schedule')
+  const days = list((w as Record<string, unknown>).days, 'weekly schedule days')
+  check(days.length === 7 && days.every((d) => d === null || isText(d)), 'weekly schedule')
+}
+
+const CHECKS = {
+  food: checkFood,
+  meal: checkMeal,
+  dayType: checkDayType,
+  dayLog: checkDayLog,
+  session: checkSession,
+  schedule: checkSchedule,
+} as const
 
 /** Whether a record from another source (sync) passes the same checks as a backup record. */
 export function isValidRecord(kind: keyof typeof CHECKS, data: unknown): boolean {

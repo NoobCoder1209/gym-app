@@ -44,7 +44,7 @@ describe('backup', () => {
 
     const blob = await exportAll()
     const json = JSON.parse(await blob.text())
-    expect(json.version).toBe(1)
+    expect(json.version).toBe(2)
     expect(json.exportedAt).toBe('2026-12-30T10:00:00.000Z')
     expect(json.foods).toHaveLength(2)
     vi.useRealTimers()
@@ -208,5 +208,70 @@ describe('restore while signed in', () => {
   it('accepts a deleted day log in a backup', async () => {
     await dayLogsRepo.put({ date: '2026-12-01', dayType: 'rest', entries: [], updatedAt: 0, deletedAt: 5 })
     await expect(readBackup(await exportAll())).resolves.toMatchObject({ dayLogs: [{ deletedAt: 5 }] })
+  })
+})
+
+describe('backup version 2: sessions and the schedule', () => {
+  const session = (id: string, name: string) => ({ id, name, exercises: [{ id: 'e1', name: 'Row', sets: 3, reps: 10 }] })
+
+  it('round-trips sessions and the schedule', async () => {
+    const { sessionsRepo } = await import('./sessions')
+    const { scheduleRepo } = await import('./schedule')
+    const back = await sessionsRepo.put(session('s1', 'Back'))
+    await scheduleRepo.setDay(1, back.id)
+    const blob = await exportAll()
+    const json = JSON.parse(await blob.text())
+    expect(json.sessions).toHaveLength(1)
+    expect(json.schedule.days[1]).toBe(back.id)
+    await resetDb()
+    await importAll(blob)
+    expect((await sessionsRepo.get(back.id))?.name).toBe('Back')
+    expect((await scheduleRepo.get()).days[1]).toBe(back.id)
+  })
+
+  it('a version 1 file leaves sessions and the schedule as they are', async () => {
+    const { sessionsRepo } = await import('./sessions')
+    const { scheduleRepo } = await import('./schedule')
+    await seedFood('Rice', nutrients(130))
+    const v1 = JSON.parse(await (await exportAll()).text())
+    v1.version = 1
+    delete v1.sessions
+    delete v1.schedule
+    const back = await sessionsRepo.put(session('s1', 'Back'))
+    await scheduleRepo.setDay(1, back.id)
+    await importAll(new Blob([JSON.stringify(v1)]))
+    expect((await foodsRepo.all()).map((f) => f.name)).toEqual(['Rice'])
+    expect((await sessionsRepo.get(back.id))?.name).toBe('Back')
+    expect((await scheduleRepo.get()).days[1]).toBe(back.id)
+  })
+
+  it('rejects a broken session in a version 2 file', async () => {
+    const v2 = JSON.parse(await (await exportAll()).text())
+    v2.sessions = [{ id: 's1', name: 'Back', exercises: [{ id: 'e1', name: 'Row', sets: 0, reps: 10 }], updatedAt: 1 }]
+    await expect(importAll(new Blob([JSON.stringify(v2)]))).rejects.toBeInstanceOf(BackupError)
+  })
+
+  it('a signed-in restore deletes the server session the backup lacks and overwrites the schedule', async () => {
+    const { FakeServer } = await import('../test/fakeServer')
+    const { createSyncEngine } = await import('../sync/engine')
+    const { sessionsRepo } = await import('./sessions')
+    const { scheduleRepo } = await import('./schedule')
+    const server = new FakeServer()
+    const engine = createSyncEngine({ db, remote: () => server.remote(), status: () => 'signed_in' })
+
+    const legs = await sessionsRepo.put(session('legs', 'Legs'))
+    await scheduleRepo.setDay(0, legs.id)
+    const backup = await readBackup(await exportAll())
+    server.seed({ kind: 'session', id: 'arms', data: { ...session('arms', 'Arms'), updatedAt: 9_000_000_000_000 }, updatedAt: 9_000_000_000_000 })
+    server.seed({ kind: 'schedule', id: 'week', data: { id: 'week', days: ['arms', null, null, null, null, null, null], updatedAt: 9_000_000_000_000 }, updatedAt: 9_000_000_000_000 })
+
+    await restoreBackup(backup, { serverRecords: () => server.remote().listAll() })
+    await engine.syncNow()
+    await engine.syncNow()
+
+    expect((await sessionsRepo.get('arms'))?.deletedAt).toEqual(expect.any(Number))
+    expect((server.get('session', 'arms')!.data as { deletedAt?: number }).deletedAt).toEqual(expect.any(Number))
+    expect((await scheduleRepo.get()).days[0]).toBe(legs.id)
+    expect((server.get('schedule', 'week')!.data as { days: (string | null)[] }).days[0]).toBe(legs.id)
   })
 })

@@ -4,17 +4,24 @@ import { db as defaultDb, type GymDb } from '../db/db'
 import { emitRemoteChanges } from './events'
 import { SYNC_SOURCE } from './signal'
 
-export type RecordKind = 'food' | 'meal' | 'dayType' | 'dayLog'
+export type RecordKind = 'food' | 'meal' | 'dayType' | 'dayLog' | 'session' | 'schedule'
 export type SyncRecord = { kind: RecordKind; id: string; data: unknown; updatedAt: number }
 
-export const RECORD_KINDS: RecordKind[] = ['food', 'meal', 'dayType', 'dayLog']
+export const RECORD_KINDS: RecordKind[] = ['food', 'meal', 'dayType', 'dayLog', 'session', 'schedule']
 
 export const keyOf = (kind: RecordKind, id: string) => `${kind}:${id}`
 
 type Stored = { updatedAt: number } & Record<string, unknown>
 
 function tableOf(db: GymDb, kind: RecordKind): Table<Stored, string> {
-  const t = { food: db.foods, meal: db.meals, dayType: db.dayTypes, dayLog: db.dayLogs }[kind]
+  const t = {
+    food: db.foods,
+    meal: db.meals,
+    dayType: db.dayTypes,
+    dayLog: db.dayLogs,
+    session: db.sessions,
+    schedule: db.schedule,
+  }[kind]
   return t as unknown as Table<Stored, string>
 }
 
@@ -58,7 +65,7 @@ const same = (a: unknown, b: unknown) => stableJson(a) === stableJson(b)
  */
 export async function applyRemote(recs: SyncRecord[], db: GymDb = defaultDb): Promise<number> {
   const changed: string[] = []
-  await db.transaction('rw', [db.foods, db.meals, db.dayTypes, db.dayLogs, db.syncMeta, db.syncState], async () => {
+  await db.transaction('rw', [db.foods, db.meals, db.dayTypes, db.dayLogs, db.sessions, db.schedule, db.syncMeta, db.syncState], async () => {
     const tx = Dexie.currentTransaction as unknown as { source?: string }
     tx.source = SYNC_SOURCE
     for (const r of recs) {

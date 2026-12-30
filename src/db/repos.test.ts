@@ -305,3 +305,15 @@ describe('putUntouched', () => {
     expect((await dayLogsRepo.get('2026-12-30'))?.updatedAt).toBe(0)
   })
 })
+
+describe('putUntouched with overlapping loads', () => {
+  it('the second of two loads that read the same day does not overwrite the first', async () => {
+    const read = await dayLogsRepo.getOrCreate('2026-12-30', async () => ({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0 }))
+    const first = { ...read, entries: [{ id: 'a', name: 'From load 1', planned: true, ticked: false, items: [] }] }
+    const second = { ...read, entries: [{ id: 'b', name: 'From load 2', planned: true, ticked: false, items: [] }] }
+    expect(await dayLogsRepo.putUntouched(first, read)).toBe(true)
+    // Both still have updatedAt 0, but load 2 was based on a copy that is gone.
+    expect(await dayLogsRepo.putUntouched(second, read)).toBe(false)
+    expect((await dayLogsRepo.get('2026-12-30'))?.entries.map((e) => e.name)).toEqual(['From load 1'])
+  })
+})
