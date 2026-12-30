@@ -8,9 +8,11 @@ import {
   replaceEntry,
   setEntryAmounts,
   setEntryGrams,
+  refreshSession,
   setTodaySession,
   switchDayType,
   toggleEntry,
+  toggleExercise,
 } from '../../core/day'
 import { plannedFor } from '../../core/training'
 import { dayTotals, remaining } from '../../core/nutrition'
@@ -186,6 +188,14 @@ export function useToday() {
       replaceEntry: async (entryId: string, meal: Meal) => {
         const foods = await foodMap()
         await apply((l) => replaceEntry(l, entryId, meal, foods))
+      },
+      toggleExercise: (exerciseId: string) => apply((l) => toggleExercise(l, exerciseId)),
+      /** Brings today's copy up to date with the edited session (done exercises are kept). */
+      refreshSession: async () => {
+        const id = current.current?.session?.sessionId
+        const session = id ? await sessionsRepo.get(id) : undefined
+        if (!session || session.deletedAt !== undefined) return
+        await apply((l) => refreshSession(l, session))
       },
       /** Today's training: a session id makes it a training day with that session, null a rest day. */
       setTodaySession: async (sessionId: string | null, swapMeals: boolean) => {

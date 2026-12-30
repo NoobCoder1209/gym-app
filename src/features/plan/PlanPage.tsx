@@ -3,6 +3,7 @@ import type { DayType } from '../../core/types'
 import { dayTypesRepo } from '../../db/dayTypes'
 import { foodsRepo } from '../../db/foods'
 import { mealsRepo } from '../../db/meals'
+import { sessionsRepo } from '../../db/sessions'
 import { Group, PageHeader, RowLink } from '../shared/ui'
 import { useLoad } from '../shared/useLoad'
 
@@ -17,13 +18,14 @@ function dayDetail(d: DayType | undefined, liveMealIds: Set<string>): string | u
 /** Plan tab, "Index" layout: a grouped list where each row opens its own screen. */
 export function PlanPage() {
   const { data } = useLoad(async () => {
-    const [training, rest, meals, foods] = await Promise.all([
+    const [training, rest, meals, foods, sessions] = await Promise.all([
       dayTypesRepo.get('training'),
       dayTypesRepo.get('rest'),
       mealsRepo.all(),
       foodsRepo.all(),
+      sessionsRepo.all(),
     ])
-    return { training, rest, meals, foods }
+    return { training, rest, meals, foods, sessions }
   }, [])
   const live = new Set(data?.meals.map((m) => m.id))
 
@@ -39,9 +41,9 @@ export function PlanPage() {
           <RowLink to="/plan/meals" title="Meals" detail={data && `${formatInt(data.meals.length)} saved`} />
           <RowLink to="/plan/foods" title="Foods" detail={data && `${formatInt(data.foods.length)} saved`} />
         </Group>
-        <Group title="Coming later">
+        <Group title="Training">
           <RowLink to="/plan" title="Weekly schedule" detail="Which day is chest, back, rest" disabled />
-          <RowLink to="/plan" title="Training sessions" detail="Exercises per session" disabled />
+          <RowLink to="/plan/sessions" title="Training sessions" detail={data && plural(data.sessions.length, 'session')} />
         </Group>
       </div>
     </>

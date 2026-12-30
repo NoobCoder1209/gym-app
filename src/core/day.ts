@@ -145,3 +145,32 @@ export function setTodaySession(
   if (session) next.session = snapshotSession(session)
   return next
 }
+
+const mapSession = (log: DayLog, fn: (s: NonNullable<DayLog['session']>) => DayLog['session']): DayLog =>
+  log.session ? { ...log, session: fn(log.session) } : log
+
+/** Ticks or unticks one exercise of today's session. */
+export function toggleExercise(log: DayLog, exerciseId: string): DayLog {
+  return mapSession(log, (s) => ({
+    ...s,
+    exercises: s.exercises.map((e) => (e.id === exerciseId ? { ...e, done: !e.done } : e)),
+  }))
+}
+
+/**
+ * Brings today's copy up to date with the edited session, matched by exercise id: the order and
+ * the name follow the session; exercises already done stay exactly as logged; undone ones take
+ * the session's values; new ones are added. A removed exercise stays (at the end) only if done.
+ */
+export function refreshSession(log: DayLog, session: TrainingSession): DayLog {
+  return mapSession(log, (s) => {
+    const logged = new Map(s.exercises.map((e) => [e.id, e]))
+    const inSession = new Set(session.exercises.map((e) => e.id))
+    const exercises = session.exercises.map((e) => {
+      const before = logged.get(e.id)
+      return before?.done ? before : { id: e.id, name: e.name, sets: e.sets, reps: e.reps, done: false }
+    })
+    const removedDone = s.exercises.filter((e) => !inSession.has(e.id) && e.done)
+    return { ...s, name: session.name, exercises: [...exercises, ...removedDone] }
+  })
+}

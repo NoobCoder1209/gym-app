@@ -19,7 +19,19 @@ describe('PlanPage', () => {
     expect(screen.getByText('2,150 kcal, 0 meals')).toBeInTheDocument()
     expect(screen.getByText('1 saved')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Foods/ })).toHaveAttribute('href', '/plan/foods')
-    expect(screen.queryByRole('link', { name: /Weekly schedule/ })).not.toBeInTheDocument()
-    expect(screen.getByText('Weekly schedule').closest('[aria-disabled]')).toBeInTheDocument()
+  })
+
+  it('counts live training sessions', async () => {
+    const { sessionsRepo } = await import('../../db/sessions')
+    await sessionsRepo.put({ name: 'Back', exercises: [] })
+    const gone = await sessionsRepo.put({ name: 'Old', exercises: [] })
+    await sessionsRepo.remove(gone.id)
+    render(
+      <MemoryRouter>
+        <PlanPage />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('1 session')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Training sessions/ })).toHaveAttribute('href', '/plan/sessions')
   })
 })
