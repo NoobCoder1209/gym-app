@@ -33,10 +33,24 @@ export const dayLogsRepo = {
 
   /**
    * Saves a day the owner hasn't touched (the app built it from the defaults) with `updatedAt: 0`,
-   * so on a new phone the server's copy of the same day wins over it.
+   * so on a new phone the server's copy of the same day wins over it. Returns false and writes
+   * nothing if the stored day changed since `basedOn` was read.
    */
-  async putUntouched(log: DayLog): Promise<void> {
-    await db.dayLogs.put({ ...log, updatedAt: 0 })
+  async putUntouched(log: DayLog, basedOn?: DayLog): Promise<boolean> {
+    return db.transaction('rw', db.dayLogs, async () => {
+      const stored = await db.dayLogs.get(log.date)
+      // Only over a day that is still empty and untouched: a sync (or the owner) may have written
+      // a real day between reading it and now, and that must win.
+      const untouched =
+        stored !== undefined &&
+        !stored.touched &&
+        stored.deletedAt === undefined &&
+        stored.entries.length === 0 &&
+        (stored.updatedAt === 0 || (basedOn !== undefined && JSON.stringify(stored) === JSON.stringify(basedOn)))
+      if (!untouched) return false
+      await db.dayLogs.put({ ...log, updatedAt: 0 })
+      return true
+    })
   },
 
   /**

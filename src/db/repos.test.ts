@@ -284,3 +284,24 @@ describe('deleted day logs', () => {
     expect(log.updatedAt).toBeGreaterThan(70)
   })
 })
+
+describe('putUntouched', () => {
+  it('does not overwrite a day a sync wrote in the meantime', async () => {
+    const { applyRemote } = await import('../sync/records')
+    const read = await dayLogsRepo.getOrCreate('2026-12-30', async () => ({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0 }))
+    await applyRemote([
+      { kind: 'dayLog', id: '2026-12-30', data: { date: '2026-12-30', dayType: 'rest', entries: [{ id: 'e', name: 'From phone', planned: false, ticked: false, items: [] }], updatedAt: 9 }, updatedAt: 9 },
+    ])
+    const rebuilt = { ...read, entries: [{ id: 'r', name: 'Rebuilt', planned: true, ticked: false, items: [] }] }
+    expect(await dayLogsRepo.putUntouched(rebuilt, read)).toBe(false)
+    expect((await dayLogsRepo.get('2026-12-30'))?.entries.map((e) => e.name)).toEqual(['From phone'])
+  })
+
+  it('writes over the untouched copy it was based on', async () => {
+    const read = await dayLogsRepo.getOrCreate('2026-12-30', async () => ({ date: '2026-12-30', dayType: 'training', entries: [], updatedAt: 0 }))
+    const rebuilt = { ...read, entries: [{ id: 'r', name: 'Rebuilt', planned: true, ticked: false, items: [] }] }
+    expect(await dayLogsRepo.putUntouched(rebuilt, read)).toBe(true)
+    expect((await dayLogsRepo.get('2026-12-30'))?.entries.map((e) => e.name)).toEqual(['Rebuilt'])
+    expect((await dayLogsRepo.get('2026-12-30'))?.updatedAt).toBe(0)
+  })
+})

@@ -1,15 +1,9 @@
-import type { DayType, DayTypeId, Nutrients } from '../core/types'
+import { DEFAULT_TARGETS } from '../core/defaults'
+import type { DayType, DayTypeId } from '../core/types'
 import { db } from './db'
 import { stamp } from './stamp'
 
-/**
- * Starting targets; the owner edits them under Plan > Day types. kcal matches the macros
- * (4 kcal/g protein and carbs, 9 fat, 2 fibre), so Today, Plan and the editor agree.
- */
-export const DEFAULT_TARGETS: Record<DayTypeId, Nutrients> = {
-  training: { kcal: 2450, protein: 160, carbs: 280, fat: 70, fibre: 30 },
-  rest: { kcal: 2150, protein: 160, carbs: 205, fat: 70, fibre: 30 },
-}
+export { DEFAULT_TARGETS } from '../core/defaults'
 
 export const dayTypesRepo = {
   /**

@@ -40,8 +40,9 @@ async function loadDay(date: string): Promise<{ log: DayLog; dayType: DayType }>
     const rebuilt = await build(date, dayType)
     if (rebuilt.entries.length > 0) {
       // Still untouched: a server copy of this day (another device) must win over it.
-      log = { ...rebuilt, updatedAt: 0 }
-      await dayLogsRepo.putUntouched(log)
+      const next = { ...rebuilt, updatedAt: 0 }
+      if (await dayLogsRepo.putUntouched(next, log)) log = next
+      else log = (await dayLogsRepo.get(date)) ?? log
     }
   }
   return { log, dayType }

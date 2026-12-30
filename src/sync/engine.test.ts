@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DayLog, DayType, Food, Meal } from '../core/types'
 import { db as appDb, GymDb } from '../db/db'
-import { DEFAULT_TARGETS } from '../db/dayTypes'
+import { dayLogsRepo } from '../db/dayLogs'
+import { DEFAULT_TARGETS, dayTypesRepo } from '../db/dayTypes'
 import { FakeServer } from '../test/fakeServer'
 import type { SessionStatus } from './auth'
 import { clearSyncState, createSyncEngine } from './engine'
@@ -70,10 +71,11 @@ describe('syncNow', () => {
   })
 
   it('a new phone pulls the server copy over what the app creates on first open', async () => {
-    const phone = device()
-    // What the app writes before the first sign-in: seeded day types and today's empty log, untouched.
-    await phone.dayTypes.bulkPut([dayType('training', 2450, 0), dayType('rest', 2150, 0)])
-    await phone.dayLogs.put(log('2026-12-30', 0))
+    // The app database, written by the real code paths the app runs on first open.
+    const phone = appDb
+    await dayTypesRepo.get('training')
+    await dayTypesRepo.get('rest')
+    await dayLogsRepo.getOrCreate('2026-12-30', async () => log('2026-12-30', 999))
     const server = new FakeServer()
     server.seed({ kind: 'dayType', id: 'training', data: dayType('training', 2700, 100), updatedAt: 100 })
     server.seed({ kind: 'dayType', id: 'rest', data: dayType('rest', 2000, 100), updatedAt: 100 })
@@ -282,4 +284,79 @@ describe('Dexie version 2', () => {
     expect(await v2.syncMeta.count()).toBe(0)
     expect(v2.verno).toBe(2)
   })
+
+  it('resets records the owner never edited, so a device upgraded from version 1 cannot overwrite the server', async () => {
+    const name = `upgrade-${Math.random()}`
+    const { Dexie } = await import('dexie')
+    const v1 = new Dexie(name)
+    v1.version(1).stores({ foods: 'id, barcode, updatedAt', meals: 'id, updatedAt', dayTypes: 'id', dayLogs: 'date' })
+    const recent = 5_000_000
+    // Plan 1 stamped seeded and untouched records with real times.
+    await v1.table('dayTypes').bulkPut([dayType('training', DEFAULT_TARGETS.training.kcal, recent), dayType('rest', DEFAULT_TARGETS.rest.kcal, recent)])
+    await v1.table('dayLogs').bulkPut([
+      log('2026-12-30', recent),
+      { ...log('2026-12-29', recent, ['Eaten']), touched: true },
+    ])
+    // A day type the owner changed keeps its time.
+    v1.close()
+
+    // The phone edited its targets earlier than the laptop's seeded copy was stamped.
+    const server = new FakeServer()
+    const phone = device()
+    await phone.dayTypes.put(dayType('training', 2600, recent - 1000))
+    await phone.dayLogs.put({ ...log('2026-12-30', recent - 1000, ['Phone breakfast']), touched: true })
+    await engine(phone, server).syncNow()
+
+    const laptop = new GymDb(name)
+    dbs.push(laptop)
+    expect((await laptop.dayTypes.get('training'))?.updatedAt).toBe(0)
+    expect((await laptop.dayLogs.get('2026-12-30'))?.updatedAt).toBe(0)
+    expect((await laptop.dayLogs.get('2026-12-29'))?.updatedAt).toBe(recent)
+
+    await engine(laptop, server).syncNow()
+    await engine(phone, server).syncNow()
+    for (const d of [laptop, phone]) {
+      expect((await d.dayTypes.get('training'))?.targets.kcal).toBe(2600)
+      expect((await d.dayLogs.get('2026-12-30'))?.entries.map((e) => e.name)).toEqual(['Phone breakfast'])
+    }
+    expect(server.get('dayType', 'training')?.updatedAt).toBe(recent - 1000)
+  })
+
+  it('keeps the time of a day type the owner changed', async () => {
+    const name = `upgrade-${Math.random()}`
+    const { Dexie } = await import('dexie')
+    const v1 = new Dexie(name)
+    v1.version(1).stores({ foods: 'id, barcode, updatedAt', meals: 'id, updatedAt', dayTypes: 'id', dayLogs: 'date' })
+    await v1.table('dayTypes').bulkPut([
+      dayType('training', 2600, 70),
+      { ...dayType('rest', DEFAULT_TARGETS.rest.kcal, 80), mealIds: ['m1'] },
+    ])
+    v1.close()
+    const v2 = new GymDb(name)
+    dbs.push(v2)
+    expect((await v2.dayTypes.get('training'))?.updatedAt).toBe(70)
+    expect((await v2.dayTypes.get('rest'))?.updatedAt).toBe(80)
+  })
 })
+
+describe('sign-out during a sync', () => {
+  it('leaves the sync state cleared', async () => {
+    const local = device()
+    await local.foods.put(food('f1', 'Rice', 10))
+    const server = new FakeServer()
+    server.seed({ kind: 'food', id: 'f2', data: food('f2', 'Oats', 5), updatedAt: 5 })
+    let release!: () => void
+    server.pushGate = new Promise((r) => (release = r))
+    const eng = engine(local, server)
+    const running = eng.syncNow()
+    await vi.waitFor(() => expect(server.pushes).toHaveLength(1))
+    const signingOut = eng.reset()
+    release()
+    await running
+    await signingOut
+    expect(await local.syncMeta.count()).toBe(0)
+    expect(await local.syncState.get('pullCursor')).toBeUndefined()
+    expect(await local.syncState.get('lastSyncedAt')).toBeUndefined()
+  })
+})
+

@@ -1,4 +1,5 @@
 import { Dexie, type EntityTable, type Transaction } from 'dexie'
+import { DEFAULT_TARGETS } from '../core/defaults'
 import { notifyLocalChange, SYNC_SOURCE } from '../sync/signal'
 import type { DayLog, DayType, Food, Meal } from '../core/types'
 
@@ -25,10 +26,34 @@ export class GymDb extends Dexie {
       dayLogs: 'date',
     })
     // Plan 2: sync bookkeeping. The four existing tables are unchanged.
-    this.version(2).stores({
-      syncMeta: 'key',
-      syncState: 'name',
-    })
+    this.version(2)
+      .stores({
+        syncMeta: 'key',
+        syncState: 'name',
+      })
+      .upgrade(async (tx) => {
+        // Plan 1 stamped records the owner never edited (seeded day types, days the app built)
+        // with real times. Sync treats `updatedAt: 0` as "never edited", so reset them: otherwise
+        // a freshly upgraded device could overwrite real edits made on another one.
+        await tx
+          .table<DayLog, string>('dayLogs')
+          .toCollection()
+          .modify((l) => {
+            if (!l.touched) l.updatedAt = 0
+          })
+        await tx
+          .table<DayType, string>('dayTypes')
+          .toCollection()
+          .modify((d) => {
+            const defaults = DEFAULT_TARGETS[d.id]
+            const isDefault =
+              defaults !== undefined &&
+              d.mealIds.length === 0 &&
+              !d.kcalManual &&
+              (Object.keys(defaults) as (keyof typeof defaults)[]).every((k) => d.targets[k] === defaults[k])
+            if (isDefault) d.updatedAt = 0
+          })
+      })
 
     // Any write to the synced tables, by any code path, schedules a push. Writes made by sync
     // itself (applyRemote marks its transaction) don't.

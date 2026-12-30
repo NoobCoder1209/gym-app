@@ -35,19 +35,30 @@ export async function clearSyncState(db: GymDb = defaultDb): Promise<void> {
   })
 }
 
+/** Thrown inside a sync that a sign-out overtook, so it stops without writing sync state. */
+class Cancelled extends Error {}
+
 export function createSyncEngine({ db, remote, status, onExpired }: Deps) {
   let inflight: Promise<SyncResult> | null = null
+  /** Bumped by `reset`; a sync started under an older generation must not write sync state. */
+  let generation = 0
 
-  async function pull(server: Remote): Promise<number> {
+  function guard(gen: number): void {
+    if (gen !== generation) throw new Cancelled()
+  }
+
+  async function pull(server: Remote, gen: number): Promise<number> {
     const cursor = (await db.syncState.get('pullCursor'))?.value
     const since = typeof cursor === 'string' ? earlier(cursor, PULL_OVERLAP_MS) : null
     let after: PageKey | null = null
     let pulled = 0
     for (;;) {
       const page = await server.pull({ since, after, limit: PULL_PAGE })
+      guard(gen)
       if (page.length === 0) break
       pulled += await applyRemote(page, db)
       const last = page[page.length - 1]
+      guard(gen)
       // The raw string keeps the server's microseconds.
       await db.syncState.put({ name: 'pullCursor', value: last.serverUpdatedAt })
       if (page.length < PULL_PAGE) break
@@ -56,7 +67,7 @@ export function createSyncEngine({ db, remote, status, onExpired }: Deps) {
     return pulled
   }
 
-  async function push(server: Remote): Promise<number> {
+  async function push(server: Remote, gen: number): Promise<number> {
     const meta = new Map((await db.syncMeta.toArray()).map((m) => [m.key, m.updatedAt]))
     // Records the owner never touched (updatedAt 0: seeded day types, an untouched day) stay local.
     const pending = new Map<string, SyncRecord>()
@@ -68,6 +79,7 @@ export function createSyncEngine({ db, remote, status, onExpired }: Deps) {
     for (let i = 0; i < rows.length; i += PUSH_BATCH) {
       const batch = rows.slice(i, i + PUSH_BATCH)
       await server.push(batch)
+      guard(gen)
       // Marks the value that was sent, not what is stored now: an edit made meanwhile is pushed next time.
       await db.syncMeta.bulkPut(batch.map((r) => ({ key: keyOf(r.kind, r.id), updatedAt: r.updatedAt })))
       pushed += batch.length
@@ -81,13 +93,16 @@ export function createSyncEngine({ db, remote, status, onExpired }: Deps) {
     const s = status()
     if (s === 'off') return { status: 'off' }
     if (s === 'signed_out' || s === 'expired') return { status: s }
+    const gen = generation
     try {
       // Pull first: on a new phone the server's data must land before anything local is pushed.
-      const pulled = pushOnly ? 0 : await pull(server)
-      const pushed = await push(server)
+      const pulled = pushOnly ? 0 : await pull(server, gen)
+      const pushed = await push(server, gen)
+      guard(gen)
       await db.syncState.put({ name: 'lastSyncedAt', value: Date.now() })
       return { status: 'ok', pushed, pulled }
     } catch (e) {
+      if (e instanceof Cancelled) return { status: 'signed_out' }
       if (e instanceof RemoteError) {
         if (e.reason === 'expired') {
           onExpired?.()
@@ -111,7 +126,17 @@ export function createSyncEngine({ db, remote, status, onExpired }: Deps) {
     return inflight
   }
 
-  return { syncNow }
+  /**
+   * For sign-out: stops a running sync from writing more sync state, waits for it, then forgets
+   * what was synced and the pull cursor. Local data stays.
+   */
+  async function reset(): Promise<void> {
+    generation++
+    await inflight?.catch(() => {})
+    await clearSyncState(db)
+  }
+
+  return { syncNow, reset }
 }
 
 const appRemote = supabase ? supabaseRemote(supabase) : null
@@ -126,4 +151,4 @@ export const appSync = createSyncEngine({
 
 export const syncNow = appSync.syncNow
 
-onSignOut(() => clearSyncState(defaultDb))
+onSignOut(() => appSync.reset())
