@@ -8,7 +8,7 @@
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { margin: 0; background: #16181c; color: #e9ebee; font: 16px/1.4 -apple-system, BlinkMacSystemFont, system-ui, sans-serif; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
-  .wrap { max-width: 480px; margin: 0 auto; padding: 16px 18px 40px; }
+  .wrap { max-width: 480px; margin: 0 auto; padding: 16px 18px calc(110px + env(safe-area-inset-bottom)); }
   .banner { font-size: 12px; color: #fcd34d; background: #3a3016; border-radius: 10px; padding: 8px 10px; margin-bottom: 14px; }
   h1 { font-size: 30px; margin: 6px 0 2px; letter-spacing: -.5px; }
   .muted { color: #8e949c; font-size: 14px; }
@@ -50,7 +50,8 @@ const SESSION = [
   { id: 'cable', name: 'Seated cable row', plan: '3 × 12', last: [[45, 12], [45, 12], [45, 11]] },
   { id: 'dead', name: 'Deadlift', plan: '3 × 5', last: [[100, 5], [100, 5], [100, 4]] },
 ]
-let state = JSON.parse(localStorage.getItem(KEY) || '{}') // { [id]: [[kg, reps], ...] }
+let state = {} // { [id]: [[kg, reps], ...] }
+try { state = JSON.parse(localStorage.getItem(KEY) || '{}') || {} } catch { state = {} }
 let open = null
 const save = () => localStorage.setItem(KEY, JSON.stringify(state))
 const fmt = ([kg, reps]) => `${String(kg).replace('.', ',')} kg × ${reps}`
@@ -86,18 +87,22 @@ function totalHtml() {
   return vol ? `<div class="total">Volume so far: ${Math.round(vol).toLocaleString('en-US')} kg</div>` : ''
 }
 
-let timer = null, left = 0
-function startRest(s = 90) {
-  left = s; clearInterval(timer)
-  const el = document.getElementById('rest'); el.style.display = 'flex'
-  const tick = () => {
-    document.getElementById('restTime').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
-    if (left-- <= 0) { clearInterval(timer); el.style.display = 'none'; navigator.vibrate?.(200) }
-  }
-  tick(); timer = setInterval(tick, 1000)
+// Counts down from an end time, so it stays right after the screen locks or the app is hidden.
+let timer = null, endAt = 0
+function tick() {
+  const el = document.getElementById('rest')
+  const left = Math.max(0, Math.ceil((endAt - Date.now()) / 1000))
+  document.getElementById('restTime').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`
+  if (left <= 0) { clearInterval(timer); el.style.display = 'none' }
 }
-document.getElementById('rest30').onclick = () => { left += 30 }
-document.getElementById('restSkip').onclick = () => { left = 0 }
+function startRest(s = 90) {
+  endAt = Date.now() + s * 1000; clearInterval(timer)
+  document.getElementById('rest').style.display = 'flex'
+  tick(); timer = setInterval(tick, 500)
+}
+document.getElementById('rest30').onclick = () => { endAt += 30000; tick() }
+document.getElementById('restSkip').onclick = () => { endAt = Date.now(); tick() }
+document.addEventListener('visibilitychange', () => { if (endAt) tick() })
 
 document.addEventListener('click', (ev) => {
   const t = ev.target.closest('button'); if (!t) return
@@ -106,7 +111,7 @@ document.addEventListener('click', (ev) => {
   else if (t.dataset.del !== undefined) { state[open].splice(Number(t.dataset.del), 1); save(); render() }
   else if ('add' in t.dataset) {
     const kg = num(document.getElementById('kg').value), reps = num(document.getElementById('reps').value)
-    if (!(kg >= 0) || !(reps > 0)) return
+    if (!(kg >= 0) || !(reps > 0)) { alert('Enter kg and reps first.'); return }
     ;(state[open] ||= []).push([kg, Math.round(reps)]); save(); render(); startRest()
   }
 })
